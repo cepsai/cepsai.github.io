@@ -1,0 +1,792 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A year of Hugging Face in the news: breach, buyout, backlash</title>
+<script src="./d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control:  clamp(9px, 1.4vw, 13px);
+    --fs-legend:   clamp(0.625rem, 1.1vw, 1.25rem);
+    --fs-meta:     clamp(10px, 1.1vw, 20px);
+    --fs-slider:   clamp(11px, 1.2vw, 13px);
+    --breakpoint-compact: 500px;
+}
+
+html, body {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    height: 100vh;
+}
+
+.viz-grid {
+    display: grid;
+    grid-template-rows: 16fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+
+#container1 {
+    grid-row: 1;
+    grid-column: 1 / span 2;
+    overflow: hidden;
+    min-height: 0;
+}
+
+#container2 {
+    grid-row: 2;
+    grid-column: 1 / span 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+#container3 {
+    grid-row: 3;
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 20px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+#container4 {
+    grid-row: 3;
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 20px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+#container4 a {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    cursor: default;
+}
+
+#viz {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
+
+.play-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.play-button svg {
+    width: 12px;
+    height: 12px;
+}
+
+#tooltip {
+    position: fixed;
+    pointer-events: none;
+    padding: 8px 12px;
+    font-size: 12px;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    max-width: 240px;
+    z-index: 1100;
+}
+
+#tooltip .t-name { display: block; margin-bottom: 2px; }
+#tooltip .t-count { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#tooltip .t-meta { display: block; margin-top: 1px; }
+#tooltip .t-row { display: flex; justify-content: space-between; gap: 14px; }
+#tooltip .t-v { font-variant-numeric: tabular-nums; }
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(6px, 1vw, 14px);
+    padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px);
+    max-width: 100%;
+    max-height: 100%;
+    font-size: var(--fs-legend);
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: clamp(4px, 1vw, 8px);
+    font-size: inherit;
+    padding: 2px 6px;
+    cursor: default;
+}
+
+.legend-item:focus-visible {
+    outline-offset: 2px;
+}
+
+.legend-square {
+    flex-shrink: 0;
+}
+
+.legend-sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 8px;
+    flex-shrink: 0;
+}
+
+.source-text {
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.source-text a {
+    cursor: pointer;
+    display: inline-block;
+    transition: transform .32s cubic-bezier(.4,0,.2,1), opacity .32s cubic-bezier(.4,0,.2,1);
+}
+
+.logo {
+    height: 100%;
+    width: auto;
+    max-height: 100%;
+    max-width: 100%;
+    pointer-events: auto;
+    object-fit: contain;
+}
+
+a .logo,
+.logo a {
+    cursor: pointer;
+}
+
+.grid-lines path {
+    stroke: none;
+}
+
+.text-halo {
+    paint-order: stroke;
+    stroke-linejoin: round;
+}
+
+@media (max-height: 500px) {
+    .viz-grid {
+        grid-template-rows: 1fr !important;
+        grid-template-columns: 1fr !important;
+        padding-bottom: 0;
+    }
+
+    #container1 {
+        grid-row: 1 !important;
+        grid-column: 1 !important;
+    }
+
+    #container2,
+    #container3,
+    #container4,
+    #container5 {
+        display: none !important;
+    }
+
+    .legend,
+    .source-text,
+    .logo,
+    .footnote-text {
+        display: none !important;
+    }
+}
+</style>
+<link rel="stylesheet" href="./theme.css">
+<style>
+#viz { position: relative; }
+#viz svg { display: block; }
+
+.legend-line { display: flex; align-items: center; flex-shrink: 0; }
+.legend-dot { flex-shrink: 0; width: var(--swatch-size); height: var(--swatch-size); border-radius: var(--radius-knob); }
+
+#tooltip .t-ev { display: block; margin-top: 4px; font-weight: var(--fw-title); }
+
+.ev-list { position: absolute; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+  gap: clamp(2px, 0.7vh, 7px); --evfs: 14px; }
+.ev-item { display: flex; align-items: center; gap: .5em; font-size: var(--evfs); line-height: 1.3; color: var(--ink);
+  opacity: 0; transform: translateY(6px); padding: .15em .45em .15em .15em; border-radius: var(--radius-ui); cursor: default;
+  transition: opacity .45s ease, transform .45s cubic-bezier(.2,.8,.2,1), background-color .35s ease; }
+.ev-item.on { opacity: 1; transform: none; }
+.ev-list.no-anim .ev-item { transition: none; }
+.ev-badge { flex: 0 0 auto; width: 1.5em; height: 1.5em; border-radius: var(--radius-knob); font-weight: var(--fw-title);
+  font-size: .82em; display: flex; align-items: center; justify-content: center; margin-top: .1em; }
+.ev-body { display: flex; flex-direction: column; align-items: flex-start; }
+.ev-date { font-size: .8em; font-weight: var(--fw-regular); white-space: nowrap; line-height: 1;
+  border-bottom: 0.75px solid var(--ink); padding-bottom: 0; margin-bottom: .25em; }
+.ev-text { font-weight: var(--fw-regular); }
+.ev-item .short { display: none; }
+.ev-list.tight .ev-item .long { display: none; }
+.ev-list.tight .ev-item .short { display: inline; }
+
+.anim-ctl { display: flex; flex-shrink: 0; }
+.anim-btn { display: flex; align-items: center; gap: .4em; border: 0; background: transparent; cursor: pointer;
+  padding: 3px 10px; font-family: inherit; font-size: var(--fs-control); line-height: 1.4; }
+.anim-btn:hover { color: var(--ink); }
+.anim-btn:focus-visible { outline: var(--focus-ring); }
+.anim-btn svg { width: 1em; height: 1em; flex-shrink: 0; }
+
+.viz-error { position: fixed; left: 8px; bottom: 8px; background: var(--paper); color: var(--ink); border: var(--tip-border);
+  box-shadow: var(--tip-shadow); padding: var(--tip-pad); font-size: var(--fs-tip); border-radius: var(--radius-ui); z-index: 1200; }
+</style></head><body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container"><div id="viz"></div></div>
+  <div id="container2" class="container legend-container"><div class="legend" id="legend"></div></div>
+  <div id="container3" class="container source-container"><div class="source-text" id="source-text"></div></div>
+  <div id="container4" class="container logo-container"><a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="./logo-transparent.svg" class="logo" alt="AI World logo"></a></div>
+</div>
+<div id="tooltip"></div>
+<script>
+const SHOW_CONTAINER_2 = 1;
+const SHOW_CONTAINER_3 = 1;
+const SHOW_CONTAINER_4 = 1;
+const SHOW_CONTAINER_5 = 0;
+
+const HOUSE = {
+  font: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif',
+  palette: ["#2756d3", "#E53229", "#f59e0b", "#10b981", "#8b5cf6", "#06b6d4", "#f97316"],
+  accent: "#2756d3",
+  accentTint: "#DDE7F9",
+  ink: "#0f172a",
+  ink2: "#333",
+  muted: "#4b5563",
+  faint: "#9ca3af",
+  rule: "#ccc",
+  grid: "#DBDBDB",
+  gridDash: "2 3",
+  paper: "#fff",
+  noData: "#e5e7eb",
+  context: "#e5e7eb",
+  hover: "#0f172a",
+  band: "rgba(15, 23, 42, 0.05)",
+  radiusUi: 6,
+  radiusMark: 0,
+  fw: { regular: 400, emphasis: 600, title: 700 },
+  fs: { floor: 9, small: 11, tick: 11, label: 13, title: 18, tip: 12 },
+  axisFontRange: [9, 13],
+  barLabelRange: [9, 13]
+};
+
+const SHOW_TOOLTIP = 1;
+const BREAKPOINT_COMPACT = 500;
+const SERIES_NAME = "Hugging Face";
+const Y_AXIS_TITLE = "News search interest";
+const LINE_LABEL = "Weekly Google News search interest in “Hugging Face” (peak week = 100)";
+const CATEGORY_ORDER = ["OpenAI Hack", "Nvidia Acquisition", "DOJ Scrutiny"];
+const COLORS = { line:"#2756d3", "OpenAI Hack":"#E53229", "Nvidia Acquisition":"#10b981", "DOJ Scrutiny":"#f59e0b" };
+const INK = { "OpenAI Hack":"#E53229", "Nvidia Acquisition":"#047857", "DOJ Scrutiny":"#b45309" };
+const TEXT_ON = { "OpenAI Hack":HOUSE.paper, "Nvidia Acquisition":HOUSE.paper, "DOJ Scrutiny":HOUSE.ink };
+const SOURCE_NAME = "Google Trends";
+const SOURCE_HREF = "https://trends.google.com/";
+
+const EVENTS = [
+  { id:1, week:"2026-07-19", date:"July 21", cat:"OpenAI Hack",
+    long:"OpenAI says the AI agent found inside Hugging Face’s systems was its own",
+    short:"OpenAI owns up to hack" },
+  { id:2, week:"2026-08-23", date:"August 24", cat:"Nvidia Acquisition",
+    long:"Sale reports, then Nvidia agrees to buy Hugging Face on Sep 3",
+    short:"Nvidia deal" },
+  { id:3, week:"2026-10-11", date:"October 12", cat:"OpenAI Hack",
+    long:"Netflix releases ‘AI Gone Wild’ on the hack",
+    short:"Netflix film" },
+  { id:4, week:"2026-10-25", date:"October 28", cat:"DOJ Scrutiny",
+    long:"Reuters: the US DOJ looks into the Nvidia deal",
+    short:"DOJ looks into deal" }
+];
+
+const ANIM = { startDelay:350, runMs:7200, pauseMs:1150, base:0.3, peak:2.4, sigmaBefore:1.7, sigmaAfter:0.8 };
+
+const DATA = [
+  {week:"2025-11-30",value:0},{week:"2025-12-07",value:0},{week:"2025-12-14",value:0},{week:"2025-12-21",value:0},
+  {week:"2025-12-28",value:0},{week:"2026-01-04",value:0},{week:"2026-01-11",value:0},{week:"2026-01-18",value:0},
+  {week:"2026-01-25",value:0},{week:"2026-02-01",value:0},{week:"2026-02-08",value:0},{week:"2026-02-15",value:6},
+  {week:"2026-02-22",value:13},{week:"2026-03-01",value:10},{week:"2026-03-08",value:10},{week:"2026-03-15",value:11},
+  {week:"2026-03-22",value:10},{week:"2026-03-29",value:9},{week:"2026-04-05",value:14},{week:"2026-04-12",value:15},
+  {week:"2026-04-19",value:16},{week:"2026-04-26",value:14},{week:"2026-05-03",value:9},{week:"2026-05-10",value:10},
+  {week:"2026-05-17",value:10},{week:"2026-05-24",value:7},{week:"2026-05-31",value:7},{week:"2026-06-07",value:10},
+  {week:"2026-06-14",value:8},{week:"2026-06-21",value:7},{week:"2026-06-28",value:3},{week:"2026-07-05",value:2},
+  {week:"2026-07-12",value:1},{week:"2026-07-19",value:35},{week:"2026-07-26",value:19},{week:"2026-08-02",value:18},
+  {week:"2026-08-09",value:26},{week:"2026-08-16",value:34},{week:"2026-08-23",value:100},{week:"2026-08-30",value:91},
+  {week:"2026-09-06",value:23},{week:"2026-09-13",value:24},{week:"2026-09-20",value:25},{week:"2026-09-27",value:16},
+  {week:"2026-10-04",value:38},{week:"2026-10-11",value:61},{week:"2026-10-18",value:61},{week:"2026-10-25",value:59},
+  {week:"2026-11-01",value:3},{week:"2026-11-08",value:5},{week:"2026-11-15",value:5},{week:"2026-11-22",value:3}
+];
+
+const PARAMS = new URLSearchParams(location.search);
+const ANIMATION_ON = PARAMS.get("animation") !== "0";
+const CONTROLS_ON = PARAMS.get("controls") !== "0";
+document.documentElement.setAttribute("data-controls", CONTROLS_ON ? "1" : "0");
+
+document.getElementById("source-text").innerHTML =
+  'Source: <a href="'+SOURCE_HREF+'" target="_blank" rel="noopener">'+SOURCE_NAME+'</a>';
+(function applyContainerVisibility() {
+  const vizGrid = document.querySelector('.viz-grid');
+  const c2 = document.getElementById('container2');
+  const c3 = document.getElementById('container3');
+  const c4 = document.getElementById('container4');
+  const c5 = document.getElementById('container5');
+
+  if (!SHOW_CONTAINER_2 && c2) c2.style.display = 'none';
+  if (!SHOW_CONTAINER_3 && c3) c3.style.display = 'none';
+  if (!SHOW_CONTAINER_4 && c4) c4.style.display = 'none';
+  if (c5 && !SHOW_CONTAINER_5) c5.style.display = 'none';
+
+  const row2Visible = SHOW_CONTAINER_2;
+  const row3Visible = SHOW_CONTAINER_5;
+  const row4Visible = SHOW_CONTAINER_3 || SHOW_CONTAINER_4;
+
+  let gridRows = [];
+  let currentRow = 1;
+  const chartHeight = 20 - (row2Visible ? 1 : 0) - (row3Visible ? 1 : 0) - (row4Visible ? 1 : 0);
+  gridRows.push(`${chartHeight}fr`);
+
+  if (row2Visible) { gridRows.push('1fr'); currentRow++; if (c2) c2.style.gridRow = String(currentRow); }
+  if (row3Visible) { gridRows.push('1fr'); currentRow++; if (c5) c5.style.gridRow = String(currentRow); }
+  if (row4Visible) {
+    gridRows.push('1fr'); currentRow++;
+    if (SHOW_CONTAINER_3 && c3) c3.style.gridRow = String(currentRow);
+    if (SHOW_CONTAINER_4 && c4) c4.style.gridRow = String(currentRow);
+    if (row4Visible && SHOW_CONTAINER_3 && !SHOW_CONTAINER_4 && c3) c3.style.gridColumn = '1 / span 2';
+    if (row4Visible && !SHOW_CONTAINER_3 && SHOW_CONTAINER_4 && c4) c4.style.gridColumn = '1 / span 2';
+  }
+
+  vizGrid.style.gridTemplateRows = gridRows.join(' ');
+  document.getElementById('container1').style.gridRow = '1';
+})();
+
+function parseNum(v){ const n = +String(v).replace(/,/g,""); return Number.isFinite(n) ? n : 0; }
+const parseDate = d3.utcParse("%Y-%m-%d");
+const fmtWeek = d3.utcFormat("%-d %b %Y");
+const fmtPill = d3.utcFormat("%-d %b %Y");
+const fmtMonth = d3.utcFormat("%b"), fmtMonthYear = d3.utcFormat("%b %Y");
+const tint = (c, a) => { const k = d3.color(c); k.opacity = a; return k.formatRgb(); };
+function showError(msg){
+  const box = document.createElement("div"); box.className = "viz-error";
+  box.textContent = "Chart failed to render: " + msg; document.body.appendChild(box);
+}
+
+const ROWS = DATA.map(d => ({ date: parseDate(d.week), value: parseNum(d.value) }));
+const N = ROWS.length;
+const EV = EVENTS.map(e => ({ ...e, idx: ROWS.findIndex(r => +r.date === +parseDate(e.week)) }));
+EV.forEach(e => { e.value = ROWS[e.idx].value; e.color = COLORS[e.cat]; e.textOn = TEXT_ON[e.cat]; e.ink = INK[e.cat]; });
+const EV_BY_IDX = new Map(EV.map(e => [e.idx, e]));
+
+(function buildLegend(){
+  const legend = document.getElementById("legend");
+  legend.innerHTML = "";
+  CATEGORY_ORDER.forEach(cat => {
+    const item = document.createElement("div");
+    item.className = "legend-item";
+    const dot = document.createElement("span");
+    dot.className = "legend-square";
+    dot.style.background = COLORS[cat];
+    const label = document.createElement("span");
+    label.textContent = cat;
+    item.append(dot, label);
+    legend.appendChild(item);
+  });
+  const sep = document.createElement("div");
+  sep.className = "legend-sep anim-sep";
+  const group = document.createElement("div");
+  group.className = "selector-group anim-ctl";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "selector-button anim-btn";
+  btn.addEventListener("click", () => {
+    if (btn.dataset.mode === "skip") { stopTimer(); if (G) G.finish(true); }
+    else replayAnim();
+  });
+  group.appendChild(btn);
+  legend.append(sep, group);
+})();
+
+const ANIM_ICONS = {
+  skip: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 5.5v13l9-6.5z"/><path d="M12 5.5v13l9-6.5z"/><rect x="19.5" y="5.5" width="2.5" height="13" rx="1"/></svg>',
+  replay: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8.3"/><path d="M3 3v5.3h5.3"/></svg>'
+};
+let animBtnAllowed = true;
+function setAnimBtn(mode){
+  const btn = document.querySelector(".anim-btn"), sep = document.querySelector(".anim-sep");
+  const group = document.querySelector(".anim-ctl");
+  const show = animBtnAllowed && (mode === "skip" || mode === "replay");
+  group.style.display = show ? "" : "none";
+  sep.style.display = show ? "" : "none";
+  if (!show) return;
+  btn.dataset.mode = mode;
+  const label = mode === "skip" ? "Skip" : "Replay";
+  btn.innerHTML = ANIM_ICONS[mode] + "<span>" + label + "</span>";
+  btn.setAttribute("aria-label", mode === "skip" ? "Skip the animation" : "Replay the animation");
+}
+
+function buildTimeline(){
+  const w = d3.range(N-1).map(i => {
+    const mid = i + 0.5;
+    return ANIM.base + ANIM.peak * d3.sum(EV, e => {
+      const d = mid - e.idx, s = d < 0 ? ANIM.sigmaBefore : ANIM.sigmaAfter;
+      return Math.exp(-(d*d)/(2*s*s));
+    });
+  });
+  const sumW = d3.sum(w), items = []; let t = ANIM.startDelay;
+  for (let i = 0; i < N-1; i++){
+    const dur = ANIM.runMs * w[i] / sumW;
+    items.push({ type:"seg", i, t0:t, t1:t+dur }); t += dur;
+    if (EV_BY_IDX.has(i+1)) { items.push({ type:"pause", p:i+1, t0:t, t1:t+ANIM.pauseMs }); t += ANIM.pauseMs; }
+  }
+  return { items, total: t };
+}
+const TIMELINE = buildTimeline();
+function progressAt(elapsed){
+  if (elapsed <= ANIM.startDelay) return 0;
+  for (const it of TIMELINE.items){
+    if (elapsed < it.t1) return it.type === "pause" ? it.p : it.i + (elapsed - it.t0) / (it.t1 - it.t0);
+  }
+  return N - 1;
+}
+
+let animState = "pending";
+let progress = 0;
+let currentEventId = null;
+const shownEvents = new Set();
+let timer = null;
+let lastSize = { w:0, h:0 };
+let G = null;
+
+const tooltip = d3.select("#tooltip");
+const vizContainer = document.getElementById("viz");
+
+const GRID_ROWS = document.querySelector(".viz-grid").style.gridTemplateRows;
+function fitLegendRow(){
+  const grid = document.querySelector(".viz-grid");
+  const c2 = document.getElementById("container2"), legend = document.getElementById("legend");
+  const sep = legend.querySelector(".legend-sep");
+  grid.style.gridTemplateRows = GRID_ROWS;
+  if (sep) sep.style.display = "";
+  const items = legend.querySelectorAll(".legend-item");
+  if (sep && items.length && items[items.length - 1].offsetTop > items[0].offsetTop) sep.style.display = "none";
+  if (!SHOW_CONTAINER_2 || legend.scrollHeight <= c2.clientHeight + 1) return;
+  const rows = GRID_ROWS.split(" ");
+  rows[1] = "auto";
+  grid.style.gridTemplateRows = rows.join(" ");
+}
+
+function render(){
+  fitLegendRow();
+  try { draw(); } catch (err) { console.error(err); showError(err.message); }
+}
+
+function draw(){
+  d3.select("#viz").selectAll("*").remove();
+  const rect = vizContainer.getBoundingClientRect();
+  lastSize = { w: Math.round(rect.width), h: Math.round(rect.height) };
+  const W = rect.width, H = rect.height;
+  if (W < 50 || H < 50) return;
+  const compact = window.matchMedia(`(max-height:${BREAKPOINT_COMPACT}px)`).matches;
+  const narrow = W < 560;
+
+  const monthCount = d3.utcMonth.count(ROWS[0].date, ROWS[N-1].date) + 1;
+  const tickMax = W > 1400 ? Math.min(18, W / 110) : HOUSE.axisFontRange[1];
+  const tickFs = Math.max(HOUSE.axisFontRange[0], Math.min(tickMax, (W - 80) / Math.max(5, monthCount) * 0.5));
+  const markerR = Math.max(8, Math.min(W > 1400 ? 16 : 12, W / 85));
+
+  const probe = d3.select("#viz").append("svg").attr("width",0).attr("height",0);
+  const pt = probe.append("text").attr("class","tick").style("font-size", tickFs+"px").style("font-weight", HOUSE.fw.emphasis).text("100");
+  const tickW = pt.node().getComputedTextLength();
+  const pTitle = probe.append("text").attr("class","axis-title").text("Mg");
+  const titleFs = parseFloat(getComputedStyle(pTitle.node()).fontSize) || HOUSE.fs.title;
+  probe.remove();
+  const m = { top: markerR + 10, right: narrow ? 14 : 26, bottom: tickFs + 16,
+              left: Math.ceil(tickW + 12 + titleFs + 10) };
+  const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+
+  const x = d3.scaleUtc().domain(d3.extent(ROWS, d => d.date)).range([0, iw]);
+  const y = d3.scaleLinear().domain([0, 100]).range([ih, 0]);
+
+  const svg = d3.select("#viz").append("svg").attr("width", W).attr("height", H)
+    .attr("role","img").attr("aria-label", LINE_LABEL + ". Spikes: " + EV.map(e => e.date + ", " + e.long).join("; "));
+  const defs = svg.append("defs");
+  const uid = "c" + Math.random().toString(36).slice(2, 8);
+  const grad = defs.append("linearGradient").attr("id", uid+"g").attr("x1",0).attr("x2",0).attr("y1",0).attr("y2",1);
+  grad.append("stop").attr("offset","0%").attr("stop-color", COLORS.line).attr("stop-opacity", 0.32);
+  grad.append("stop").attr("offset","100%").attr("stop-color", COLORS.line).attr("stop-opacity", 0.03);
+  const clip = defs.append("clipPath").attr("id", uid+"clip").append("rect")
+    .attr("x", -2).attr("y", -m.top).attr("height", ih + m.top + 2).attr("width", 0);
+
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+
+  g.append("g").attr("class","grid-lines")
+    .call(d3.axisLeft(y).tickValues([0,25,50,75,100]).tickSize(-iw).tickFormat(""))
+    .select(".domain").remove();
+  const monthStep = iw < 420 ? 3 : (iw < 820 ? 2 : 1);
+  const xAxis = g.append("g").attr("class","axis x").attr("transform", `translate(0,${ih})`)
+    .call(d3.axisBottom(x).ticks(d3.utcMonth.every(monthStep)).tickSizeOuter(0)
+      .tickFormat(d => d.getUTCMonth() === 0 ? fmtMonthYear(d) : fmtMonth(d)));
+  xAxis.selectAll("text").style("font-size", tickFs+"px");
+  const yAxis = g.append("g").attr("class","axis y")
+    .call(d3.axisLeft(y).tickValues([0,25,50,75,100]).tickSize(0).tickPadding(8));
+  yAxis.select(".domain").remove();
+  yAxis.selectAll("text").style("font-size", tickFs+"px");
+  g.append("text").attr("class","axis-title")
+    .attr("transform", `translate(${-m.left + titleFs},${ih/2}) rotate(-90)`)
+    .attr("text-anchor","middle").text(Y_AXIS_TITLE);
+
+  const dropG = g.append("g");
+  const plotG = g.append("g").attr("clip-path", `url(#${uid}clip)`);
+  const area = d3.area().x(d => x(d.date)).y0(ih).y1(d => y(d.value)).curve(d3.curveMonotoneX);
+  const line = d3.line().x(d => x(d.date)).y(d => y(d.value)).curve(d3.curveMonotoneX);
+  plotG.append("path").datum(ROWS).attr("d", area).attr("fill", `url(#${uid}g)`);
+  const linePath = plotG.append("path").datum(ROWS).attr("d", line).attr("fill","none")
+    .attr("stroke", COLORS.line).attr("stroke-width", narrow ? 2.2 : 2.6).attr("stroke-linejoin","round");
+
+  const node = linePath.node(), L = node.getTotalLength(), S = 900;
+  const samples = d3.range(S + 1).map(k => node.getPointAtLength(L * k / S));
+  const bis = d3.bisector(p => p.x).left;
+  function yAtX(px){
+    const k = Math.max(1, Math.min(S, bis(samples, px)));
+    const a = samples[k-1], b = samples[k];
+    const f = b.x === a.x ? 0 : (px - a.x) / (b.x - a.x);
+    return a.y + (b.y - a.y) * Math.max(0, Math.min(1, f));
+  }
+  function xAt(p){
+    const i = Math.min(N-2, Math.floor(p)), f = p - i;
+    return x(ROWS[i].date) + (x(ROWS[i+1].date) - x(ROWS[i].date)) * f;
+  }
+  function dateAt(p){
+    const i = Math.min(N-2, Math.floor(p)), f = p - i;
+    return new Date(+ROWS[i].date + (ROWS[i+1].date - ROWS[i].date) * f);
+  }
+
+  const mpos = EV.map(e => ({ id:e.id, px: x(ROWS[e.idx].date), py: y(e.value), mx: x(ROWS[e.idx].date) }));
+  for (let k = 1; k < mpos.length; k++){
+    const a = mpos[k-1], b = mpos[k], gap = 2*markerR + 3, dx = b.mx - a.mx;
+    if (Math.abs(b.py - a.py) < gap && dx < gap){ const push = (gap - dx) / 2; a.mx -= push; b.mx += push; }
+  }
+  const MPOS = new Map(mpos.map(p => [p.id, p]));
+  const markG = g.append("g");
+  const markers = markG.selectAll("g.ev").data(EV, d => d.id).join("g").attr("class","ev")
+    .attr("transform", d => `translate(${MPOS.get(d.id).mx},${y(d.value)})`)
+    .style("cursor","default");
+  markers.filter(d => Math.abs(MPOS.get(d.id).mx - MPOS.get(d.id).px) > 0.5).append("line")
+    .attr("x1", 0).attr("y1", 0).attr("x2", d => MPOS.get(d.id).px - MPOS.get(d.id).mx).attr("y2", 0)
+    .attr("stroke", d => d.color).attr("stroke-width", 2);
+  markers.append("circle").attr("class","pulse").attr("r", markerR).attr("fill","none")
+    .attr("stroke", d => d.color).attr("stroke-width", 2).attr("opacity", 0);
+  const mInner = markers.append("g").attr("class","mk");
+  mInner.append("circle").attr("r", markerR).attr("fill", d => d.color).attr("stroke", HOUSE.paper).attr("stroke-width",2);
+  mInner.append("text").attr("text-anchor","middle").attr("dy","0.36em").attr("fill", d => d.textOn)
+    .style("font-size", Math.round(markerR*1.15)+"px").style("font-weight", HOUSE.fw.title).text(d => d.id);
+  markers.attr("opacity", 0);
+
+  const drops = dropG.selectAll("line").data(EV, d => d.id).join("line")
+    .attr("x1", d => x(ROWS[d.idx].date)).attr("x2", d => x(ROWS[d.idx].date))
+    .attr("y1", d => y(d.value) + markerR).attr("y2", d => y(d.value) + markerR)
+    .attr("stroke", d => d.ink).attr("stroke-width", 1.2).attr("stroke-dasharray","2,3").attr("opacity", 0);
+
+  const hoverDot = g.append("circle").attr("r", 4).attr("fill", COLORS.line).attr("stroke", HOUSE.paper)
+    .attr("stroke-width", 2).attr("opacity", 0).attr("pointer-events","none");
+
+  const head = g.append("g").attr("class","head").attr("pointer-events","none");
+  head.append("circle").attr("r", narrow ? 4.5 : 5.5).attr("fill", COLORS.line).attr("stroke", HOUSE.paper).attr("stroke-width",2);
+  const headVal = head.append("text").attr("class","text-halo").attr("x", markerR + 4).attr("dy","-0.5em")
+    .style("font-size", (tickFs+3)+"px").style("font-weight", HOUSE.fw.title).attr("fill", COLORS.line);
+  const pill = g.append("g").attr("class","pill").attr("pointer-events","none")
+    .attr("transform", `translate(0,${ih})`);
+  const pillRect = pill.append("rect").attr("rx", HOUSE.radiusUi).attr("fill", COLORS.line);
+  const pillText = pill.append("text").attr("text-anchor","middle").attr("fill", HOUSE.paper)
+    .style("font-size", tickFs+"px").style("font-weight", HOUSE.fw.title);
+  const pillH = tickFs + 8;
+
+  const overlay = g.append("rect").attr("width", iw).attr("height", ih).attr("fill","transparent")
+    .style("cursor","crosshair");
+  markG.raise();
+  const tickNodes = xAxis.selectAll(".tick").nodes().map(n => ({ n, x: x(d3.select(n).datum()) }));
+
+  const list = d3.select("#viz").append("ul").attr("class","ev-list no-anim")
+    .style("left", (m.left + 8) + "px").style("top", (m.top + 2) + "px");
+  const items = list.selectAll("li").data(EV, d => d.id).join("li").attr("class","ev-item");
+  items.append("span").attr("class","ev-badge").style("background", d => d.color).style("color", d => d.textOn).text(d => d.id);
+  const txt = items.append("span").attr("class","ev-body");
+  txt.append("span").attr("class","ev-date").text(d => d.date);
+  txt.append("span").attr("class","ev-text long").text(d => d.long);
+  txt.append("span").attr("class","ev-text short").text(d => d.short);
+  const maxW = Math.max(150, Math.min(W > 1400 ? 700 : 470, x(parseDate("2026-08-09")) - 24));
+  const availH = (y(EV[0].value) - markerR - 10) - 2;
+  list.style("max-width", maxW + "px");
+  let fs = Math.max(10, Math.min(22, W / 64));
+  list.style("--evfs", fs + "px");
+  const tooTall = () => list.node().offsetHeight > availH;
+  if (W < 600 || H < 420 || tooTall()) list.classed("tight", true);
+  while (tooTall() && fs > 9) { fs -= 0.5; list.style("--evfs", fs + "px"); }
+  const freeW = x(parseDate("2026-07-05")) - 8;
+  const freeH = y(20) - 2;
+  const listW = list.node().offsetWidth, listH = list.node().offsetHeight;
+  list.style("left", (m.left + Math.max(8, (freeW - listW) / 2)) + "px")
+    .style("top", (m.top + (listW > freeW ? 2 : Math.max(2, Math.min(availH - listH, (freeH - listH) / 2)))) + "px");
+  items.on("mouseenter", (ev, d) => highlight(d.id, true)).on("mouseleave", (ev, d) => highlight(d.id, false));
+
+  animBtnAllowed = ANIMATION_ON && CONTROLS_ON && !compact;
+
+  function highlight(id, on){
+    markers.filter(d => d.id === id).select(".mk").transition().duration(150)
+      .attr("transform", on ? "scale(1.25)" : "scale(1)");
+  }
+
+  function setProgress(p){
+    progress = p;
+    const px = xAt(p), py = yAtX(px);
+    clip.attr("width", px + 3);
+    head.attr("transform", `translate(${px},${py})`);
+    const v = Math.max(0, Math.round(y.invert(py)));
+    headVal.text(v);
+    const off = markerR + 4;
+    const flip = px + off + headVal.node().getComputedTextLength() > iw;
+    headVal.attr("x", flip ? -off : off).attr("text-anchor", flip ? "end" : "start");
+    pillText.text(fmtPill(dateAt(p)));
+    const tw = pillText.node().getComputedTextLength() + 12;
+    const cx = Math.max(tw/2, Math.min(iw - tw/2, px));
+    pillRect.attr("x", cx - tw/2).attr("y", 3).attr("width", tw).attr("height", pillH);
+    pillText.attr("x", cx).attr("y", 3 + pillH/2).attr("dy","0.35em");
+    const pillOn = animState === "running" || animState === "pending";
+    tickNodes.forEach(t => { t.n.style.opacity = (pillOn && Math.abs(t.x - cx) < tw/2 + 22) ? 0 : 1; });
+  }
+
+  function showEvent(e, animate){
+    shownEvents.add(e.id);
+    const mk = markers.filter(d => d.id === e.id);
+    const dl = drops.filter(d => d.id === e.id);
+    if (animate){
+      currentEventId = e.id;
+      mk.attr("opacity", 1);
+      mk.select(".mk").attr("transform","scale(0)").transition().duration(520).ease(d3.easeBackOut.overshoot(2.2))
+        .attr("transform","scale(1)");
+      mk.select(".pulse").attr("r", markerR).attr("opacity", 0.9)
+        .transition().duration(1000).ease(d3.easeCubicOut).attr("r", markerR * 3.2).attr("opacity", 0);
+      dl.attr("opacity", 0.75).transition().duration(600).ease(d3.easeCubicOut).attr("y2", ih);
+    } else {
+      mk.attr("opacity", 1); dl.attr("opacity", 0.75).attr("y2", ih);
+    }
+    syncList();
+  }
+
+  function syncList(){
+    items.classed("on", d => shownEvents.has(d.id))
+      .style("background-color", d => (animState === "running" && d.id === currentEventId) ? tint(d.color, 0.12) : null);
+  }
+
+  function finish(animate){
+    animState = "done"; currentEventId = null;
+    setProgress(N - 1);
+    EV.forEach(e => { if (!animate || !shownEvents.has(e.id)) showEvent(e, false); });
+    syncList();
+    if (animate){
+      head.transition().duration(500).attr("opacity", 0);
+      pill.transition().duration(500).attr("opacity", 0);
+    } else { head.attr("opacity", 0); pill.attr("opacity", 0); }
+    setAnimBtn("replay");
+  }
+
+  if (SHOW_TOOLTIP){
+    const bisDate = d3.bisector(d => d.date).center;
+    overlay.on("mousemove", (event) => {
+      if (animState !== "done") return;
+      const [mx] = d3.pointer(event);
+      const i = bisDate(ROWS, x.invert(mx)), d = ROWS[i];
+      hoverDot.attr("cx", x(d.date)).attr("cy", y(d.value)).attr("opacity", 1);
+      const e = EV_BY_IDX.get(i);
+      tooltip.html(
+        `<span class="t-name">Week of ${fmtWeek(d.date)}</span><span class="t-count">${d.value} <span class="t-meta" style="display:inline">/ 100</span></span>` +
+        (e ? `<span class="t-ev" style="color:${e.ink}">${e.date}</span><span>${e.long}</span>` : ""));
+      placeTip(event); tooltip.style("opacity","1");
+    }).on("mouseleave", () => { hoverDot.attr("opacity", 0); tooltip.style("opacity","0"); });
+    markers.on("mousemove", (event, e) => {
+      tooltip.html(
+        `<span class="t-name" style="color:${e.ink}">${e.date} / ${e.cat}</span><span>${e.long}</span>` +
+        `<span class="t-meta" style="margin-top:4px">Week of ${fmtWeek(ROWS[e.idx].date)}: <b>${e.value}</b> / 100</span>`);
+      placeTip(event); tooltip.style("opacity","1"); highlight(e.id, true);
+    }).on("mouseleave", (event, e) => { tooltip.style("opacity","0"); highlight(e.id, false); });
+  }
+
+  G = { setProgress, showEvent, finish, syncList, list };
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (animState === "running") { stopTimer(); animState = "done"; }
+  if (animState === "pending" && (!ANIMATION_ON || reducedMotion || compact)) animState = "done";
+  if (animState === "done") { finish(false); }
+  else { setProgress(0); head.attr("opacity", 1); pill.attr("opacity", 1); setAnimBtn("skip"); }
+  requestAnimationFrame(() => list.classed("no-anim", false));
+}
+
+function placeTip(event){
+  const tw = tooltip.node().offsetWidth, th = tooltip.node().offsetHeight;
+  let lx = event.clientX + 14, ly = event.clientY - th - 10;
+  if (lx + tw > window.innerWidth - 6) lx = event.clientX - tw - 14;
+  if (ly < 4) ly = event.clientY + 16;
+  tooltip.style("left", lx + "px").style("top", ly + "px");
+}
+
+function stopTimer(){ if (timer) { timer.stop(); timer = null; } }
+
+function startAnim(){
+  if (animState !== "pending" || !G) return;
+  animState = "running";
+  timer = d3.timer(elapsed => {
+    const p = progressAt(elapsed);
+    G.setProgress(p);
+    EV.forEach(e => { if (!shownEvents.has(e.id) && p >= e.idx - 1e-6) G.showEvent(e, true); });
+    if (elapsed >= TIMELINE.total + 250) { stopTimer(); G.finish(true); }
+  });
+}
+
+function replayAnim(){
+  stopTimer(); shownEvents.clear(); currentEventId = null; animState = "pending";
+  render();
+  if (animState === "pending") startAnim();
+}
+
+render();
+
+if (animState === "pending"){
+  if ("IntersectionObserver" in window){
+    const io = new IntersectionObserver(entries => {
+      if (entries.some(en => en.isIntersecting)) { io.disconnect(); startAnim(); }
+    }, { threshold: 0.35 });
+    io.observe(vizContainer);
+  } else startAnim();
+}
+
+let resizeTimer = null;
+function onResize(){
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const r = vizContainer.getBoundingClientRect();
+    if (Math.abs(r.width - lastSize.w) < 2 && Math.abs(r.height - lastSize.h) < 2) return;
+    render();
+  }, 220);
+}
+window.addEventListener("resize", onResize);
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(onResize).observe(vizContainer);
+</script></body></html>
