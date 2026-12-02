@@ -94,6 +94,8 @@ the animation and `?animation=0` are unchanged.
     sits tight on a thinner 0.75 px rule. The play button moved into the legend as a house
     `.selector-group` button. It reads "Skip" while the animation runs and "Replay" once it ends.
     `?controls=0` and short cards hide it.
+20. Event texts never wrap. The list shrinks its font until it fits left of 9 Aug, and falls back
+    to the short labels if it still does not fit.
 
 ## Embed URL
 

@@ -239,7 +239,7 @@ a .logo,
 .ev-body { display: flex; flex-direction: column; align-items: flex-start; }
 .ev-date { font-size: .8em; font-weight: var(--fw-regular); white-space: nowrap; line-height: 1;
   border-bottom: 0.75px solid var(--ink); padding-bottom: 0; margin-bottom: .25em; }
-.ev-text { font-weight: var(--fw-regular); }
+.ev-text { font-weight: var(--fw-regular); white-space: nowrap; }
 .ev-item .short { display: none; }
 .ev-list.tight .ev-item .long { display: none; }
 .ev-list.tight .ev-item .short { display: inline; }
@@ -633,14 +633,17 @@ function draw(){
   txt.append("span").attr("class","ev-date").text(d => d.date);
   txt.append("span").attr("class","ev-text long").text(d => d.long);
   txt.append("span").attr("class","ev-text short").text(d => d.short);
-  const maxW = Math.max(150, Math.min(W > 1400 ? 700 : 470, x(parseDate("2026-08-09")) - 24));
+  const maxW = Math.max(150, x(parseDate("2026-08-09")) - 24);
   const availH = (y(EV[0].value) - markerR - 10) - 2;
-  list.style("max-width", maxW + "px");
   let fs = Math.max(10, Math.min(22, W / 64));
   list.style("--evfs", fs + "px");
   const tooTall = () => list.node().offsetHeight > availH;
-  if (W < 600 || H < 420 || tooTall()) list.classed("tight", true);
-  while (tooTall() && fs > 9) { fs -= 0.5; list.style("--evfs", fs + "px"); }
+  const tooWide = () => list.node().offsetWidth > maxW;
+  const misfit = () => tooTall() || tooWide();
+  if (W < 600 || H < 420) list.classed("tight", true);
+  while (misfit() && fs > 12) { fs -= 0.5; list.style("--evfs", fs + "px"); }
+  if (misfit()) list.classed("tight", true);
+  while (misfit() && fs > 9) { fs -= 0.5; list.style("--evfs", fs + "px"); }
   const freeW = x(parseDate("2026-07-05")) - 8;
   const freeH = y(20) - 2;
   const listW = list.node().offsetWidth, listH = list.node().offsetHeight;
