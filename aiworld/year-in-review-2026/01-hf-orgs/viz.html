@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <title>HF Orgs Line Chart</title>
+    <script src="./d3.v7.min.js"></script>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --fg: #111;
+            --text: #333;
+            --text-muted: #777;
+            --text-label: #333;
+            --link: #2756d3;
+            --border: rgba(0, 0, 0, 0.1);
+            --tooltip-bg: #fff;
+            --tooltip-border: #d9d9df;
+            --tooltip-shadow: rgba(0, 0, 0, 0.08);
+            --tooltip-fg: inherit;
+            --axis-stroke: #cfd2d7;
+            --axis-text: #333;
+            --grid-stroke: rgba(230, 232, 239, 0.45);
+            --final-label-shadow: rgba(255, 255, 255, 0.6);
+            --node-fill: #ffffff;
+            --dot-stroke: #fff;
+        }
+
+        body.dark {
+            --bg: #0b0f14;
+            --fg: #e5e7eb;
+            --text: #cbd5e1;
+            --text-muted: #9aa5b1;
+            --text-label: #cbd5e1;
+            --link: #8ab4ff;
+            --border: rgba(255, 255, 255, 0.08);
+            --tooltip-bg: #0f141b;
+            --tooltip-border: #2a3240;
+            --tooltip-shadow: rgba(0, 0, 0, 0.5);
+            --tooltip-fg: #e5e7eb;
+            --axis-stroke: #2f3542;
+            --axis-text: #cbd5e1;
+            --grid-stroke: rgba(255, 255, 255, 0.08);
+            --final-label-shadow: rgba(0, 0, 0, 0.7);
+            --node-fill: #0b0f14;
+            --dot-stroke: #fff;
+        }
+
+        html,
+        body {
+            height: 100%;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--fg);
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Helvetica, Arial, sans-serif;
+            height: 100vh;
+        }
+
+        .viz-layout {
+            position: relative;
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            align-items: stretch;
+            justify-content: flex-start;
+            overflow: hidden;
+            min-width: 0;
+        }
+
+        .viz-grid {
+            display: grid;
+            /*grid-template-rows: 1fr auto 0.1fr;*/
+            grid-template-rows: 17.5fr 0.5fr 1fr;
+            grid-template-columns: 1fr 1fr;
+            height: 100vh;
+            width: 100vw;
+            box-sizing: border-box;
+            row-gap: clamp(6px, 1.5vh, 12px);
+            padding: 0 clamp(12px, 2vw, 20px) env(safe-area-inset-bottom) clamp(12px, 2vw, 20px);
+            /*padding-bottom:clamp(8px,2vh,18px)*/
+        }
+
+        #container1 {
+            grid-row: 1;
+            grid-column: 1 / span 2;
+            display: flex;
+            overflow: hidden;
+            min-height: 0;
+            column-gap: 0;
+            padding: 0;
+        }
+
+        .y-axis-container {
+            flex: 0 0 clamp(28px, 3vw, 46px);
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            min-width: 0;
+            border-right: 1px solid var(--border);
+            box-sizing: border-box;
+            padding: 0 6px;
+        }
+
+        .y-axis-label {
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            text-align: center;
+            font-weight: 600;
+            font-size: clamp(11px, 1.32vw, 17.6px);
+            color: var(--text-label);
+            line-height: 1.2;
+        }
+
+        .chart-wrapper {
+            flex: 1 1 auto;
+            display: flex;
+            min-width: 0;
+            height: 100%;
+            margin-left: -6px;
+        }
+
+        .chart-wrapper-inner {
+            flex: 1 1 auto;
+            display: flex;
+            min-width: 0;
+            height: 100%;
+        }
+
+        #viz {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #chart {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        #tooltip {
+            position: absolute;
+            background: var(--tooltip-bg);
+            border: 1px solid var(--tooltip-border);
+            border-radius: 6px;
+            padding: 6px 8px;
+            font-size: 13.2px;
+            pointer-events: none;
+            opacity: 0;
+            box-shadow: 0 4px 14px var(--tooltip-shadow);
+            transition: opacity .12s ease;
+            max-width: 220px;
+            color: var(--tooltip-fg);
+        }
+
+        #container2 {
+            grid-row: 2;
+            grid-column: 1 / span 2;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            min-width: 0;
+            padding: clamp(4px, 0.5vh, 8px) 0;
+        }
+
+        #container3 {
+            grid-row: 3;
+            grid-column: 1;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            min-width: 0;
+        }
+
+        #container4 {
+            grid-row: 3;
+            grid-column: 2;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: clamp(10px, 2vw, 16px);
+            min-width: 0;
+        }
+
+        #container4 a {
+            height: 100%;
+            display: flex;
+            align-items: center;
+        }
+
+        .source-text {
+            font-size: clamp(11px, 1.76vw, 17.6px);
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 100%;
+            font-style: normal;
+        }
+
+        .source-text a {
+            color: var(--link);
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        .source-text a:visited {
+            color: var(--link);
+        }
+
+        .logo-note {
+            font-size: clamp(11px, 1.32vw, 13.2px);
+            color: var(--text-muted);
+            font-style: italic;
+            white-space: nowrap;
+        }
+
+        .logo {
+            height: 100%;
+            width: auto;
+            max-height: 100%;
+            max-width: 100%;
+            pointer-events: auto;
+            object-fit: contain;
+        }
+
+        .axis path,
+        .axis line {
+            stroke: var(--axis-stroke);
+        }
+
+        .axis text {
+            fill: var(--axis-text);
+            font-size: 13.2px;
+        }
+
+        .x-axis text {
+            font-size: clamp(12.1px, 1.32vw, 19.8px);
+        }
+
+        .grid line {
+            stroke: var(--grid-stroke);
+        }
+
+        .grid .domain {
+            display: none;
+        }
+
+        .final-label {
+            font-weight: 600;
+            pointer-events: none;
+            font-size: 13.2px;
+            text-shadow: 0 1px 2px var(--final-label-shadow);
+        }
+
+        .series-dots .dot {
+            cursor: pointer;
+        }
+
+        .final-node {
+            cursor: pointer;
+        }
+
+        .date-display {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 6px 12px;
+            border: 1px solid var(--axis-stroke);
+            border-radius: 10px;
+            background: var(--tooltip-bg);
+            font-weight: 700;
+            color: var(--text);
+            font-size: clamp(13.2px, 1.54vw, 17.6px);
+            line-height: 1;
+            min-width: clamp(160px, 20vw, 220px);
+            width: clamp(160px, 20vw, 220px);
+            box-sizing: border-box;
+        }
+
+        body.anim #container2 {
+            justify-content: center;
+            gap: clamp(12px, 2vw, 20px);
+            position: relative;
+        }
+
+        body.anim .logo-note {
+            position: absolute;
+            right: 0;
+        }
+
+        @media (max-width: 640px) {
+            #container3 {
+                display: none;
+            }
+        }
+
+        @media (max-width: 460px),
+        (max-height: 520px) {
+            #container2 {
+                display: none;
+            }
+        }
+
+        @media (max-height: 480px) {
+            .viz-grid {
+                grid-template-rows: 1fr;
+            }
+
+            #container2,
+            #container3,
+            #container4 {
+                display: none;
+            }
+        }
+    </style>
+    <script>
+        // Apply dark mode class before first paint to avoid flash
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("mode") === "dark") {
+            document.documentElement.style.background = "#0b0f14";
+        }
+    </script>
+</head>
+
+<body>
+    <div class="viz-layout" id="vizLayout">
+        <div class="viz-grid">
+            <div id="container1" class="container chart-container">
+                <div class="y-axis-container">
+                    <div class="y-axis-label" id="yLabel">Downloads</div>
+                </div>
+                <div class="chart-wrapper">
+                    <div class="chart-wrapper-inner">
+                        <div id="viz">
+                            <svg id="chart" role="img"></svg>
+                            <div id="tooltip"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="container2" class="container note-container">
+                <div id="dateDisplay" class="date-display" style="display:none"></div>
+                <span class="logo-note">* Considering repos above 500 downloads or 10 likes for spaces, based on the most recent Hugging Face snapshot of 2026-11-25</span>
+            </div>
+            <div id="container3" class="container source-container">
+                <div class="source-text">Source: <a href="https://huggingface.co/" target="_blank"
+                        rel="noopener">Hugging Face Hub</a></div>
+            </div>
+            <div id="container4" class="container logo-container">
+                <a href="https://aiworld.eu/" target="_blank" rel="noopener">
+                    <img src="./logo.svg" class="logo" alt="AI World logo" crossorigin="anonymous">
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const _params = new URLSearchParams(window.location.search);
+        const ONLY_COMPANIES = _params.get("companies") !== "0";
+        const DARK = _params.get("mode") === "dark";
+        const ANIM = _params.get("animation") === "1";
+        if (DARK) document.body.classList.add("dark");
+        if (ANIM) document.body.classList.add("anim");
+
+        const svg = d3.select("#chart");
+        const tooltip = d3.select("#tooltip");
+        const yLabelEl = document.getElementById("yLabel");
+        const vizEl = document.getElementById("viz");
+        const dateDisplayEl = document.getElementById("dateDisplay");
+
+        const _sp = _params.get("start");
+        const _startISO = (_sp && /^\d{4}-\d{2}(-\d{2})?$/.test(_sp))
+            ? (_sp.length === 7 ? _sp + "-01" : _sp) : _defaultStartISO();
+        const START_DATE = new Date(_startISO + "T00:00:00Z");
+        const _ep = _params.get("end");
+        const _endMonth = (_ep && /^\d{4}-\d{2}/.test(_ep)) ? _ep.slice(0, 7) : null;
+        function _defaultStartISO() {
+            const now = new Date();
+            const back = new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), 1));
+            const floor = new Date("2022-03-01T00:00:00Z");
+            const ceiling = new Date("2026-11-01T00:00:00Z");
+            const pick = new Date(Math.min(Math.max(back.getTime(), floor.getTime()), ceiling.getTime()));
+            return pick.toISOString().slice(0, 10);
+        }
+        function _windowData(rows) {
+            if (!_endMonth || !Array.isArray(rows)) { return rows; }
+            return rows.filter(r => String(r.week_date || r.month_date || "").slice(0, 7) <= _endMonth);
+        }
+        const TARGET_YEAR = START_DATE.getUTCFullYear();
+        const INCLUDED_PERCENT = 50;
+        const METRIC = { key: "repos_total", label: "Repos" };
+
+        const DEFAULT_START_DATE = new Date(Date.UTC(2023, 9, 1));
+        const DEFAULT_END_DATE = new Date(Date.UTC(2024, 9, 1));
+        const STEP_MIN = 1;
+        const STEP_MAX = 16;
+        const DELAY_MIN = 60;
+        const DELAY_MAX = 4000;
+        const REPLAY_DELAY = 4000;
+        let autoStep = 1;
+        let autoDelay = 160;
+
+        const colorScale = d3.scaleOrdinal(d3.schemeTableau10);
+        const formatComma = d3.format(",.0f");
+        const formatShort = d3.format(".2s");
+        const dateFormatter = d3.utcFormat("%b %-d, %Y");
+
+        let orgMeta = new Map();
+        let chartSeries = [];
+        let timelineDates = [];
+
+        let xScale = null;
+        let yScale = null;
+        let lineGenerator = null;
+        let currentStart = 0;
+        let currentEnd = 0;
+        let autoTimer = null;
+        let replayTimeout = null;
+        let animDefaultStart = 0;
+        let animDefaultEnd = 0;
+        let animWindowSize = 1;
+        let animTargetEnd = 0;
+
+        init();
+
+        async function init() {
+            try {
+                const [rawData, orgs] = await Promise.all([
+                    fetchJSON(_params.get("uniform") === "0" || !true ? "./live_data.json" : "./uniform_data.json"),
+                    fetchJSON("./orgs.json")
+                ]);
+                orgMeta = buildOrgMeta(orgs);
+                const processed = ANIM ? buildSeriesAll(_windowData(rawData)) : buildSeries(_windowData(rawData));
+                chartSeries = processed.series;
+                timelineDates = processed.timeline;
+                if (processed.totalCompanies === 0 || chartSeries.length === 0) {
+                    render();
+                    return;
+                }
+                yLabelEl.textContent = METRIC.label;
+                render();
+                if (ANIM) {
+                    dateDisplayEl.style.display = "";
+                    setupAnimation();
+                    bindSpeedKeys();
+                }
+            } catch (err) {
+                console.error("Failed to load visualization data:", err);
+            }
+        }
+
+        function buildOrgMeta(list) {
+            const map = new Map();
+            if (Array.isArray(list)) {
+                list.forEach(item => {
+                    if (!item || !item.id) { return; }
+                    map.set(item.id, {
+                        ...item,
+                        company: item.company === true,
+                        regionKey: normalizeRegion(item.region)
+                    });
+                });
+            }
+            return map;
+        }
+
+        const NODE_CLEAR_TOP = 5;
+
+        function layoutNodes(rows, radius, lo, hi) {
+            const out = new Map();
+            if (!rows.length) { return out; }
+            const sorted = rows.slice().sort((a, b) => a.y - b.y);
+            const ys = sorted.map(row => Math.min(hi, Math.max(lo, row.y)));
+            const keep = Math.min(NODE_CLEAR_TOP, ys.length);
+            const step = Math.min(radius * 2 + 3, (hi - lo) / Math.max(1, keep - 1));
+            for (let i = 1; i < keep; i += 1) { ys[i] = Math.max(ys[i], ys[i - 1] + step); }
+            const clearHi = keep < ys.length ? Math.min(hi, ys[keep] - step) : hi;
+            ys[keep - 1] = Math.min(ys[keep - 1], clearHi);
+            for (let i = keep - 2; i >= 0; i -= 1) { ys[i] = Math.min(ys[i], ys[i + 1] - step); }
+            // Rows below the cleared group stay at their true (clamped) y.
+            sorted.forEach((row, i) => out.set(row.id, { y: ys[i] }));
+            return out;
+        }
+
+        function normalizeRegion(value) {
+            return String(value ?? "").trim().toLowerCase();
+        }
+
+        async function fetchJSON(url) {
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status} while fetching ${url}`);
+            }
+            return response.json();
+        }
+
+        function buildSeries(rawData) {
+            if (!Array.isArray(rawData)) {
+                return { series: [], timeline: [], totalCompanies: 0, includedCount: 0 };
+            }
+            const yearStart = START_DATE;
+            const companyIds = new Set();
+            orgMeta.forEach(meta => { if (meta && meta.company) { companyIds.add(meta.id); } });
+            const groups = d3.group(rawData, d => d.id);
+            const perOrgAll = [];
+            groups.forEach((entries, id) => {
+                if (ONLY_COMPANIES && !companyIds.has(id)) { return; }
+                const all = entries.map(entry => {
+                    const date = parseDate(entry.week_date || entry.month_date || null);
+                    const total = Number(entry[METRIC.key]);
+                    const week = Number(entry.week_count) || null;
+                    return { id, date, total: Number.isFinite(total) ? total : 0, week };
+                }).filter(p => p.date instanceof Date && !Number.isNaN(p.date.valueOf()));
+                all.sort((a, b) => a.date - b.date);
+                if (!all.length) { return; }
+                perOrgAll.push({ id, all });
+            });
+            if (!perOrgAll.length) {
+                return { series: [], timeline: [], totalCompanies: 0, includedCount: 0 };
+            }
+            let globalFinalDate = null;
+            perOrgAll.forEach(({ all }) => {
+                const within = all.filter(p => p.date >= yearStart);
+                if (within.length) {
+                    const last = within[within.length - 1].date;
+                    if (!globalFinalDate || last > globalFinalDate) { globalFinalDate = last; }
+                }
+            });
+            if (!globalFinalDate) { globalFinalDate = yearStart; }
+            const addDaysUTC = (date, days) => { const d = new Date(date.getTime()); d.setUTCDate(d.getUTCDate() + days); return d; };
+            let gridStart = null;
+            perOrgAll.forEach(({ all }) => {
+                const w = all.filter(p => p.date >= yearStart);
+                if (w.length && (!gridStart || w[0].date < gridStart)) { gridStart = w[0].date; }
+            });
+            if (!gridStart) { gridStart = yearStart; }
+            const weekStepDates = [];
+            for (let d = new Date(gridStart.getTime()); d <= globalFinalDate; d = addDaysUTC(d, 7)) {
+                weekStepDates.push(new Date(d.getTime()));
+            }
+            const series = [];
+            perOrgAll.forEach(({ id, all }) => {
+                let baseTotal = 0;
+                for (let i = 0; i < all.length; i++) {
+                    if (all[i].date < yearStart) { baseTotal = all[i].total; } else { break; }
+                }
+                const within = all.filter(p => p.date >= yearStart && p.date <= globalFinalDate);
+                if (!within.length) { return; }
+                const byDate = new Map(within.map(p => [p.date.getTime(), Math.max(0, p.total - baseTotal)]));
+                const pts = [];
+                let prevEnd = 0;
+                for (let i = 0; i < weekStepDates.length; i++) {
+                    const d = weekStepDates[i];
+                    const key = d.getTime();
+                    const end = byDate.has(key) ? byDate.get(key) : prevEnd;
+                    const startValue = prevEnd;
+                    const delta = end - prevEnd;
+                    pts.push({ id, date: d, value: startValue, end, delta, week: null });
+                    prevEnd = end;
+                }
+                if (pts.length && pts[0].date.getTime() !== yearStart.getTime()) {
+                    pts.unshift({ id, date: yearStart, value: 0, end: 0, delta: 0, week: null });
+                }
+                const finalValue = pts.length ? pts[pts.length - 1].value : 0;
+                series.push({ id, values: pts, finalValue });
+            });
+            series.sort((a, b) => (b.finalValue || 0) - (a.finalValue || 0));
+            const totalCompanies = series.length;
+            const keepCount = totalCompanies ? Math.max(1, Math.round(totalCompanies * INCLUDED_PERCENT / 100)) : 0;
+            const kept = keepCount ? series.slice(0, keepCount) : [];
+            const timeline = weekStepDates.slice();
+            return { series: kept, timeline, totalCompanies, includedCount: kept.length };
+        }
+
+        function buildSeriesAll(rawData) {
+            if (!Array.isArray(rawData)) { return { series: [], timeline: [], totalCompanies: 0, includedCount: 0 }; }
+            const companyIds = new Set();
+            orgMeta.forEach(meta => { if (meta && meta.company) { companyIds.add(meta.id); } });
+            const groups = d3.group(rawData, d => d.id);
+            const perOrgAll = [];
+            groups.forEach((entries, id) => {
+                if (ONLY_COMPANIES && !companyIds.has(id)) { return; }
+                const all = entries.map(entry => {
+                    const date = parseDate(entry.week_date || entry.month_date || null);
+                    const total = Number(entry[METRIC.key]);
+                    return { id, date, total: Number.isFinite(total) ? total : 0 };
+                }).filter(p => p.date instanceof Date && !Number.isNaN(p.date.valueOf()));
+                all.sort((a, b) => a.date - b.date);
+                if (!all.length) { return; }
+                perOrgAll.push({ id, all });
+            });
+            if (!perOrgAll.length) { return { series: [], timeline: [], totalCompanies: 0, includedCount: 0 }; }
+            let globalMin = null, globalMax = null;
+            perOrgAll.forEach(({ all }) => {
+                if (!globalMin || all[0].date < globalMin) { globalMin = all[0].date; }
+                if (!globalMax || all[all.length - 1].date > globalMax) { globalMax = all[all.length - 1].date; }
+            });
+            const addDaysUTC = (date, days) => { const d = new Date(date.getTime()); d.setUTCDate(d.getUTCDate() + days); return d; };
+            const weekStepDates = [];
+            for (let d = new Date(Date.UTC(globalMin.getUTCFullYear(), globalMin.getUTCMonth(), globalMin.getUTCDate())); d <= globalMax; d = addDaysUTC(d, 7)) {
+                weekStepDates.push(new Date(d.getTime()));
+            }
+            const dummy0 = weekStepDates[0] ? new Date(weekStepDates[0].getTime()) : new Date(globalMin.getTime());
+            const timeline = [dummy0, ...weekStepDates];
+            const series = [];
+            perOrgAll.forEach(({ id, all }) => {
+                let baseTotal = 0;
+                for (let i = 0; i < all.length; i++) {
+                    if (all[i].date < weekStepDates[0]) { baseTotal = all[i].total; } else { break; }
+                }
+                const within = all.filter(p => p.date >= weekStepDates[0] && p.date <= weekStepDates[weekStepDates.length - 1]);
+                let j = 0;
+                let carry = within.length > 0 ? Math.max(0, within[0].total - baseTotal) : 0;
+                const pts = [];
+                for (let i = 0; i < weekStepDates.length; i++) {
+                    const d = weekStepDates[i];
+                    while (j < within.length && within[j].date <= d) {
+                        carry = Math.max(0, within[j].total - baseTotal);
+                        j += 1;
+                    }
+                    pts.push({ id, date: d, end: carry, delta: 0, index: i + 1 });
+                }
+                const ptsWithZero = [{ id, date: dummy0, end: 0, delta: 0, index: 0 }, ...pts];
+                for (let k = 1; k < ptsWithZero.length; k++) {
+                    ptsWithZero[k].delta = ptsWithZero[k].end - ptsWithZero[k - 1].end;
+                }
+                const finalValue = ptsWithZero.length ? ptsWithZero[ptsWithZero.length - 1].end : 0;
+                series.push({ id, values: ptsWithZero, finalValue });
+            });
+            series.sort((a, b) => (b.finalValue || 0) - (a.finalValue || 0));
+            const totalCompanies = series.length;
+            const keepCount = totalCompanies ? Math.max(1, Math.round(totalCompanies * INCLUDED_PERCENT / 100)) : 0;
+            const kept = keepCount ? series.slice(0, keepCount) : [];
+            return { series: kept, timeline, totalCompanies, includedCount: kept.length };
+        }
+
+        function renderMonthYearAxis(group, scale, innerW) {
+            const axisStroke = getComputedStyle(document.body).getPropertyValue("--axis-stroke").trim();
+            const fs = Math.max(12.1, Math.min(19.8, window.innerWidth * 0.0132));
+            const domain = scale.domain();
+            const allMonths = d3.utcMonths(d3.utcMonth.ceil(domain[0]), domain[1]);
+            const fitting = Math.max(1, Math.floor(innerW / (fs * 2.8)));
+            const step = [1, 2, 3, 4, 6, 12].find(n => allMonths.length / n <= fitting) || 12;
+            const months = step < 12 ? allMonths.filter(d => d.getUTCMonth() % step === 0) : [];
+            group.call(d3.axisBottom(scale).tickValues(months).tickFormat(d3.utcFormat("%b")));
+            group.select(".domain").attr("stroke", axisStroke);
+            group.selectAll("g.x-year-layer").remove();
+            const layer = group.append("g").attr("class", "x-year-layer");
+            const first = d3.utcYear.floor(domain[0]);
+            const years = d3.utcYears(first, d3.utcYear.offset(d3.utcYear.floor(domain[1]), 1));
+            years.forEach(yearStart => {
+                const from = new Date(Math.max(yearStart.getTime(), domain[0].getTime()));
+                const to = new Date(Math.min(d3.utcYear.offset(yearStart, 1).getTime(), domain[1].getTime()));
+                if (to <= from) { return; }
+                const x0 = scale(from), x1 = scale(to);
+                if (yearStart > domain[0]) {
+                    layer.append("line").attr("x1", x0).attr("x2", x0)
+                        .attr("y1", fs * 1.9).attr("y2", fs * 3.2)
+                        .attr("stroke", axisStroke);
+                }
+                if (x1 - x0 < fs * 2.8) { return; }
+                layer.append("text").attr("class", "x-year")
+                    .attr("x", (x0 + x1) / 2).attr("y", fs * 2.9)
+                    .attr("text-anchor", "middle").attr("font-weight", 700)
+                    .text(d3.utcFormat("%Y")(yearStart));
+            });
+        }
+
+        function getMonthTickStep(innerW) {
+            if (innerW < 360) { return 6; }
+            if (innerW < 680) { return 3; }
+            if (innerW < 900) { return 2; }
+            return 1;
+        }
+
+        function parseDate(input) {
+            if (!input) { return null; }
+            const text = String(input).trim();
+            if (!text) { return null; }
+            const iso = text.includes("T") ? text : `${text}T00:00:00Z`;
+            const date = new Date(iso);
+            return Number.isNaN(date.valueOf()) ? null : date;
+        }
+
+        function getOrgColor(id) {
+            const meta = orgMeta.get(id);
+            if (meta) {
+                if (DARK && meta.dark_color) { return meta.dark_color; }
+                if (meta.color) { return meta.color; }
+            }
+            return colorScale(id);
+        }
+
+        function getNodeFill(id, defaultFill) {
+            if (DARK) {
+                const meta = orgMeta.get(id);
+                if (meta && meta.dark_bg) { return meta.dark_bg; }
+            }
+            return defaultFill;
+        }
+
+        function formatValue(value) {
+            if (!Number.isFinite(value)) {
+                return "0";
+            }
+            const abs = Math.abs(value);
+            if (abs >= 1e9) {
+                return formatShort(value).replace("G", "B");
+            }
+            if (abs >= 1e6) {
+                return formatShort(value);
+            }
+            if (abs >= 1e3) {
+                return formatShort(value);
+            }
+            return formatComma(value);
+        }
+
+        function getOrgLogo(id) {
+            const meta = orgMeta.get(id) || {};
+            const raw = meta.logo || meta.logo_url || meta.avatar || meta.icon || null;
+            if (!raw) return null;
+            // _orgs.json paths are relative to ../  (the gtc/ folder)
+            return raw.startsWith("http") ? raw : `./${raw}`;
+        }
+
+        function render() {
+            if (!chartSeries.length) { svg.selectAll("*").remove(); return; }
+            const cs = getComputedStyle(document.body);
+            const gridStroke = cs.getPropertyValue("--grid-stroke").trim();
+            const axisStroke = cs.getPropertyValue("--axis-stroke").trim();
+            const nodeFill = cs.getPropertyValue("--node-fill").trim();
+            const dotStroke = cs.getPropertyValue("--dot-stroke").trim();
+
+            if (ANIM) {
+                renderAnim(gridStroke, axisStroke, nodeFill, dotStroke);
+            } else {
+                renderStatic(gridStroke, axisStroke, nodeFill, dotStroke);
+            }
+        }
+
+        function renderStatic(gridStroke, axisStroke, nodeFill, dotStroke) {
+            const rect = vizEl.getBoundingClientRect();
+            const _axisFs = Math.max(12.1, Math.min(19.8, window.innerWidth * 0.0132));
+            const _logoEst = Math.round(0.9 * Math.max(24, Math.min(44, (rect.width || 960) / 24)));
+            const margin = { top: 28, right: _logoEst + 56, bottom: Math.round(_axisFs * 4), left: 68 };
+            const width = Math.max(margin.left + margin.right + 240, rect.width || 960);
+            const height = Math.max(margin.top + margin.bottom + 220, rect.height || 560);
+            const innerWidth = Math.max(80, width - margin.left - margin.right);
+            const innerHeight = Math.max(80, height - margin.top - margin.bottom);
+            const sizeBase = Math.max(innerWidth, innerHeight);
+            const _pointsPerSeries = d3.max(chartSeries, s => s.values.length) || 1;
+            const _dotGap = innerWidth / Math.max(1, _pointsPerSeries - 1);
+            const dotR = Math.round(Math.max(1.2,
+                Math.min(6, sizeBase / 250, _dotGap * 0.42)) * 10) / 10;
+
+            svg.attr("viewBox", `0 0 ${width} ${height}`);
+            svg.attr("aria-label", `${METRIC.label} line chart for ${TARGET_YEAR}`);
+
+            const defs = svg.selectAll("defs").data([null]).join("defs");
+            const logoClip = defs.selectAll("clipPath#logoCircleClip").data([null]).join("clipPath").attr("id", "logoCircleClip").attr("clipPathUnits", "objectBoundingBox");
+            logoClip.selectAll("circle").data([null]).join("circle").attr("cx", 0.5).attr("cy", 0.5).attr("r", 0.5);
+
+            const root = svg.selectAll("g.chart-root").data([null]).join("g").attr("class", "chart-root").attr("transform", `translate(${margin.left},${margin.top})`);
+
+            const allDates = timelineDates.length ? timelineDates : chartSeries.flatMap(s => s.values.map(p => p.date));
+            if (!allDates.length) { svg.selectAll("*").remove(); return; }
+            let xDomain = d3.extent(allDates);
+            if (!xDomain[0] || !xDomain[1] || xDomain[0].getTime() === xDomain[1].getTime()) {
+                const base = xDomain[0] || START_DATE;
+                xDomain = [d3.utcDay.offset(base, -3), d3.utcDay.offset(base, 3)];
+            }
+
+            const valuesFlat = chartSeries.flatMap(s => s.values.map(p => p.value));
+            const yMax = d3.max(valuesFlat);
+            if (!Number.isFinite(yMax)) { svg.selectAll("*").remove(); return; }
+
+            const _xScale = d3.scaleUtc().domain(xDomain).range([0, innerWidth]);
+            const _nSeries = Math.max(1, chartSeries.length);
+            const _logoSize = Math.round(0.9 * Math.max(14, Math.min(44, innerWidth / 24,
+                innerHeight / Math.min(_nSeries, NODE_CLEAR_TOP) - 7)));
+            const _logoR = Math.round(_logoSize / 2 + 2);
+            const _nodeGap = _logoR + 30;
+            const _yScale = d3.scaleLinear().domain([0, yMax]).nice().range([innerHeight, 0]);
+            const yAxis = d3.axisLeft(_yScale).ticks(6).tickFormat(formatValue);
+
+            const grid = root.selectAll("g.grid-y").data([null]).join("g").attr("class", "grid grid-y").call(d3.axisLeft(_yScale).ticks(6).tickSize(-innerWidth).tickFormat(""));
+            grid.select(".domain").remove();
+            grid.selectAll("line").attr("stroke", gridStroke);
+
+            const xAxisGroup = root.selectAll("g.x-axis").data([null]).join("g").attr("class", "axis x-axis").attr("transform", `translate(0,${innerHeight})`);
+            renderMonthYearAxis(xAxisGroup, _xScale, innerWidth);
+            const yAxisGroup = root.selectAll("g.y-axis").data([null]).join("g").attr("class", "axis y-axis").call(yAxis);
+            yAxisGroup.select(".domain").remove();
+            xAxisGroup.select(".domain").attr("stroke", axisStroke);
+
+            const _leaders = [];
+            const _leaderLayer = root.selectAll("g.leader-layer").data([null])
+                .join("g").attr("class", "leader-layer");
+            const _lineGen = d3.line().defined(p => Number.isFinite(p.value)).x(p => _xScale(p.date)).y(p => _yScale(p.value));
+
+            const _nodeAt = layoutNodes(chartSeries.map(series => ({
+                id: series.id,
+                y: _yScale(series.values[series.values.length - 1].value),
+            })), _logoR, _logoR, innerHeight - _logoR);
+
+            const seriesGroups = root.selectAll("g.series-group").data(chartSeries, d => d.id);
+            const seriesEnter = seriesGroups.enter().append("g").attr("class", "series-group");
+            seriesEnter.append("path").attr("class", "series-line").attr("fill", "none").attr("stroke-width", 2);
+            seriesEnter.append("g").attr("class", "series-dots");
+            const finalNode = seriesEnter.append("g").attr("class", "final-node");
+            finalNode.append("circle").attr("class", "final-outline");
+            finalNode.append("image").attr("class", "final-logo");
+
+            const seriesMerged = seriesEnter.merge(seriesGroups);
+            seriesMerged.each(function (series) {
+                d3.select(this).select("path.series-line").attr("stroke", getOrgColor(series.id)).attr("d", _lineGen(series.values));
+                const dots = d3.select(this).select("g.series-dots").selectAll("circle.dot")
+                    .data(series.values.map(p => ({ ...p, seriesId: series.id })), p => p.date.getTime());
+
+                const lastPoint = series.values[series.values.length - 1];
+                const _isEnd = p => p && p.date.getTime() === lastPoint.date.getTime();
+                const logoSize = _logoSize;
+                const r = _logoR;
+                const dx = _xScale(lastPoint.date);
+                const dy = _yScale(lastPoint.value);
+                const slot = _nodeAt.get(series.id);
+                const cx = dx + _nodeGap;
+                const cy = slot ? slot.y : dy;
+
+                dots.enter().append("circle").attr("class", "dot")
+                    .attr("fill", getOrgColor(series.id)).attr("stroke", dotStroke).attr("stroke-width", 1)
+                    .merge(dots)
+                    .attr("r", p => _isEnd(p) ? dotR + 2.5 : dotR)
+                    .attr("stroke", p => _isEnd(p) ? "#fff" : dotStroke)
+                    .attr("stroke-width", p => _isEnd(p) ? 2.5 : 1)
+                    .attr("cx", p => _xScale(p.date)).attr("cy", p => _yScale(p.value))
+                    .on("mouseenter", function (event, point) {
+                        const seriesGroup = d3.select(this.parentNode.parentNode);
+                        const g = seriesGroup.select("g.final-node");
+                        seriesGroup.raise(); g.raise();
+                        d3.select(this).transition().duration(120)
+                            .attr("r", (_isEnd(point) ? dotR + 2.5 : dotR) + 3)
+                            .attr("stroke-width", _isEnd(point) ? 3 : 2);
+                        const outline = g.select("circle.final-outline");
+                        const logo = g.select("image.final-logo");
+                        outline.transition().duration(120).attr("r", r + 3).attr("stroke-width", 3);
+                        logo.transition().duration(120)
+                            .attr("x", cx - (logoSize + 6) / 2).attr("y", cy - (logoSize + 6) / 2)
+                            .attr("width", logoSize + 6).attr("height", logoSize + 6);
+                        showTooltip(event, point);
+                    })
+                    .on("mousemove", function (event, point) { moveTooltip(event, point); })
+                    .on("mouseleave", function () {
+                        const seriesGroup = d3.select(this.parentNode.parentNode);
+                        const g = seriesGroup.select("g.final-node");
+                        const _pt = d3.select(this).datum();
+                        d3.select(this).transition().duration(120)
+                            .attr("r", _isEnd(_pt) ? dotR + 2.5 : dotR)
+                            .attr("stroke-width", _isEnd(_pt) ? 2.5 : 1);
+                        g.select("circle.final-outline").transition().duration(120).attr("r", r).attr("stroke-width", 2);
+                        g.select("image.final-logo").transition().duration(120)
+                            .attr("x", cx - logoSize / 2).attr("y", cy - logoSize / 2)
+                            .attr("width", logoSize).attr("height", logoSize);
+                        hideTooltip();
+                    });
+                dots.exit().remove();
+
+                const logoUrl = getOrgLogo(series.id) || "";
+                const bend = (dx + cx - r) / 2;
+                _leaders.push({ id: series.id, color: getOrgColor(series.id),
+                    d: `M${dx},${dy}C${bend},${dy} ${bend},${cy} ${cx - r},${cy}` });
+                const node = d3.select(this).select("g.final-node");
+                node.raise();
+                node.select("circle.final-outline").attr("cx", cx).attr("cy", cy).attr("r", r)
+                    .attr("fill", getNodeFill(series.id, nodeFill)).attr("stroke", getOrgColor(series.id)).attr("stroke-width", 2);
+                node.select("image.final-logo").attr("href", logoUrl)
+                    .attr("x", cx - logoSize / 2).attr("y", cy - logoSize / 2)
+                    .attr("width", logoSize).attr("height", logoSize)
+                    .attr("preserveAspectRatio", "xMidYMid slice").attr("clip-path", "url(#logoCircleClip)");
+                node.style("pointer-events", "all")
+                    .on("mouseenter", (event) => {
+                        const g = d3.select(event.currentTarget);
+                        const sg = d3.select(event.currentTarget.parentNode);
+                        sg.raise(); g.raise();
+                        g.select("circle.final-outline").transition().duration(120).attr("r", r + 3).attr("stroke-width", 3);
+                        g.select("image.final-logo").transition().duration(120)
+                            .attr("x", cx - (logoSize + 6) / 2).attr("y", cy - (logoSize + 6) / 2)
+                            .attr("width", logoSize + 6).attr("height", logoSize + 6);
+                        showTooltip(event, { ...lastPoint, seriesId: series.id });
+                    })
+                    .on("mousemove", (event) => { moveTooltip(event, { ...lastPoint, seriesId: series.id }); })
+                    .on("mouseleave", (event) => {
+                        const g = d3.select(event.currentTarget);
+                        g.select("circle.final-outline").transition().duration(120).attr("r", r).attr("stroke-width", 2);
+                        g.select("image.final-logo").transition().duration(120)
+                            .attr("x", cx - logoSize / 2).attr("y", cy - logoSize / 2)
+                            .attr("width", logoSize).attr("height", logoSize);
+                        hideTooltip();
+                    });
+            });
+            _leaderLayer.selectAll("path.node-leader").data(_leaders, d => d.id)
+                .join("path").attr("class", "node-leader")
+                .attr("stroke", d => d.color).attr("d", d => d.d);
+            _leaderLayer.raise();
+            root.selectAll("g.series-group").raise();
+            seriesGroups.exit().remove();
+        }
+
+        function renderAnim(gridStroke, axisStroke, nodeFill, dotStroke) {
+            const rect = vizEl.getBoundingClientRect();
+            const _axisFs = Math.max(12.1, Math.min(19.8, window.innerWidth * 0.0132));
+            const _logoEstA = Math.round(0.9 * Math.max(22, Math.min(42, (rect.width || 960) / 26)));
+            const margin = { top: 32, right: _logoEstA + 56, bottom: Math.round(_axisFs * 4), left: 74 };
+            const width = Math.max(margin.left + margin.right + 360, rect.width || 960);
+            const height = Math.max(margin.top + margin.bottom + 280, rect.height || 560);
+            svg.attr("viewBox", `0 0 ${width} ${height}`);
+            svg.attr("aria-label", `${METRIC.label} animated line chart`);
+
+            const defs = svg.selectAll("defs").data([null]).join("defs");
+            const logoClip = defs.selectAll("clipPath#logoCircleClip").data([null]).join("clipPath").attr("id", "logoCircleClip").attr("clipPathUnits", "objectBoundingBox");
+            logoClip.selectAll("circle").data([null]).join("circle").attr("cx", 0.5).attr("cy", 0.5).attr("r", 0.5);
+
+            const root = svg.selectAll("g.chart-root").data([null]).join("g").attr("class", "chart-root").attr("transform", `translate(${margin.left},${margin.top})`);
+            const allDates = timelineDates.length ? timelineDates : chartSeries.flatMap(s => s.values.map(p => p.date));
+            if (!allDates.length) { svg.selectAll("*").remove(); return; }
+            let xDomain = d3.extent(allDates);
+            if (!xDomain[0] || !xDomain[1] || xDomain[0].getTime() === xDomain[1].getTime()) {
+                const base = xDomain[0] || START_DATE;
+                xDomain = [d3.utcDay.offset(base, -3), d3.utcDay.offset(base, 3)];
+            }
+            const valuesFlat = chartSeries.flatMap(s => s.values.map(p => p.end));
+            const yMax = d3.max(valuesFlat);
+            const innerW = Math.max(120, width - margin.left - margin.right);
+            const innerH = Math.max(120, height - margin.top - margin.bottom);
+            xScale = d3.scaleUtc().domain(xDomain).range([0, innerW]);
+            yScale = d3.scaleLinear().domain([0, yMax]).nice().range([innerH, 0]);
+
+            const yAxis = d3.axisLeft(yScale).ticks(6).tickFormat(formatValue);
+
+            const grid = root.selectAll("g.grid-y").data([null]).join("g").attr("class", "grid grid-y").call(d3.axisLeft(yScale).ticks(6).tickSize(-innerW).tickFormat(""));
+            grid.select(".domain").remove();
+            grid.selectAll("line").attr("stroke", gridStroke);
+
+            const xAxisGroup = root.selectAll("g.x-axis").data([null]).join("g").attr("class", "axis x-axis").attr("transform", `translate(0,${innerH})`);
+            renderMonthYearAxis(xAxisGroup, xScale, innerW);
+            const yAxisGroup = root.selectAll("g.y-axis").data([null]).join("g").attr("class", "axis y-axis").call(yAxis);
+            yAxisGroup.select(".domain").remove();
+            xAxisGroup.select(".domain").attr("stroke", axisStroke);
+
+            lineGenerator = d3.line().defined(p => Number.isFinite(p.end)).x(p => xScale(p.date)).y(p => yScale(p.end));
+
+            const seriesGroups = root.selectAll("g.series-group").data(chartSeries, d => d.id);
+            const seriesEnter = seriesGroups.enter().append("g").attr("class", "series-group");
+            seriesEnter.append("path").attr("class", "series-line").attr("fill", "none").attr("stroke-width", 2);
+            seriesEnter.append("g").attr("class", "series-dots");
+            const finalNode = seriesEnter.append("g").attr("class", "final-node");
+            finalNode.append("circle").attr("class", "final-outline");
+            finalNode.append("image").attr("class", "final-logo");
+
+            const seriesMerged = seriesEnter.merge(seriesGroups);
+            seriesMerged.each(function (series) {
+                d3.select(this).select("path.series-line").attr("stroke", getOrgColor(series.id));
+            });
+            seriesGroups.exit().remove();
+
+            updateFrameRange(currentStart, currentEnd);
+        }
+
+        function updateFrameRange(startIndex, endIndex) {
+            if (!chartSeries.length || !timelineDates.length || !xScale || !yScale || !lineGenerator) { return; }
+            currentStart = Math.max(0, Math.min(startIndex, timelineDates.length - 1));
+            currentEnd = Math.max(currentStart, Math.min(endIndex, timelineDates.length - 1));
+
+            const cs = getComputedStyle(document.body);
+            const gridStroke = cs.getPropertyValue("--grid-stroke").trim();
+            const axisStroke = cs.getPropertyValue("--axis-stroke").trim();
+            const nodeFill = cs.getPropertyValue("--node-fill").trim();
+            const dotStroke = cs.getPropertyValue("--dot-stroke").trim();
+
+            const root = svg.select("g.chart-root");
+            const innerWidth = xScale.range()[1];
+            const isTinyW = innerWidth < 420;
+            const compact = innerWidth < 720 && !isTinyW;
+            const _fitA = yScale.range()[0] / Math.min(Math.max(1, chartSeries.length), NODE_CLEAR_TOP) - 7;
+            const logoSize = isTinyW ? Math.round(0.9 * Math.max(12, Math.min(22, innerWidth / 40, _fitA))) : compact ? Math.round(0.9 * Math.max(14, Math.min(28, innerWidth / 36, _fitA))) : Math.round(0.9 * Math.max(16, Math.min(42, innerWidth / 26, _fitA)));
+            const r = Math.round(logoSize / 2 + 2);
+            const _baseDotR = isTinyW ? Math.max(1, Math.min(3, Math.round(innerWidth / 360))) : compact ? Math.round(Math.max(2, Math.min(4, innerWidth / 300))) : Math.round(Math.max(3, Math.min(6, innerWidth / 250)));
+            const _dotGap = innerWidth / Math.max(1, currentEnd - currentStart);
+            const recomputedDotR = Math.round(Math.max(1,
+                Math.min(_baseDotR, _dotGap * 0.42)) * 10) / 10;
+
+            const domainStartDate = timelineDates[currentStart];
+            const domainEndDate = timelineDates[currentEnd];
+            xScale.domain([domainStartDate, domainEndDate]);
+
+            renderMonthYearAxis(root.select("g.x-axis")
+                .attr("transform", `translate(0,${yScale.range()[0]})`), xScale, innerWidth);
+            root.select("g.x-axis .domain").attr("stroke", axisStroke);
+
+            const adjustedById = new Map();
+            chartSeries.forEach(s => {
+                const vis = s.values.filter(v => v.index >= currentStart && v.index <= currentEnd);
+                const baseIndex = currentStart - 1;
+                const basePt = baseIndex >= 0 ? s.values.find(v => v.index === baseIndex) : null;
+                const baseline = basePt ? basePt.end : 0;
+                const adj = vis.map(v => ({ ...v, end: Math.max(0, v.end - baseline) }));
+                adjustedById.set(s.id, { adj, last: adj[adj.length - 1] || null });
+            });
+
+            const yMaxWindow = d3.max(Array.from(adjustedById.values(), d => d3.max(d.adj, p => p.end))) || 0;
+            yScale.domain([0, yMaxWindow > 0 ? yMaxWindow : 1]).nice();
+
+            const yAxis = d3.axisLeft(yScale).ticks(6).tickFormat(formatValue);
+            root.select("g.y-axis").call(yAxis);
+            const gridCall = d3.axisLeft(yScale).ticks(6).tickSize(-innerWidth).tickFormat("");
+            const grid = root.select("g.grid-y").call(gridCall);
+            grid.select(".domain").remove();
+            grid.selectAll("line").attr("stroke", gridStroke);
+
+            const _nodeGapA = r + 30;
+            const _leadersA = [];
+            const _leaderLayerA = root.selectAll("g.leader-layer").data([null])
+                .join("g").attr("class", "leader-layer");
+            const _rowsA = [];
+            chartSeries.forEach(series => {
+                const rec = adjustedById.get(series.id);
+                if (rec && rec.last) { _rowsA.push({ id: series.id, y: yScale(rec.last.end) }); }
+            });
+            const _nodeAtA = layoutNodes(_rowsA, r, r, yScale.range()[0] - r);
+
+            root.selectAll("g.series-group").each(function (series) {
+                const rec = adjustedById.get(series.id) || { adj: [], last: null };
+                const _isEndA = p => p && rec.last && p.date.getTime() === rec.last.date.getTime();
+                d3.select(this).select("path.series-line").attr("d", lineGenerator(rec.adj));
+                const dotsSel = d3.select(this).select("g.series-dots").selectAll("circle.dot")
+                    .data(rec.adj, d => d.date.getTime());
+                dotsSel.enter().append("circle").attr("class", "dot")
+                    .attr("fill", getOrgColor(series.id)).attr("stroke", dotStroke).attr("stroke-width", 1)
+                    .merge(dotsSel)
+                    .attr("r", p => _isEndA(p) ? recomputedDotR + 2.5 : recomputedDotR)
+                    .attr("stroke", p => _isEndA(p) ? "#fff" : dotStroke)
+                    .attr("stroke-width", p => _isEndA(p) ? 2.5 : 1)
+                    .attr("cx", p => xScale(p.date)).attr("cy", p => yScale(p.end))
+                    .on("mouseenter", function (event, point) {
+                        d3.select(this.parentNode.parentNode).raise();
+                        d3.select(this).transition().duration(120)
+                            .attr("r", (_isEndA(point) ? recomputedDotR + 2.5 : recomputedDotR) + 3)
+                            .attr("stroke-width", _isEndA(point) ? 3 : 2);
+                        showTooltip(event, { ...point, seriesId: series.id });
+                    })
+                    .on("mousemove", function (event, point) { moveTooltip(event, { ...point, seriesId: series.id }); })
+                    .on("mouseleave", function () {
+                        const _ptA = d3.select(this).datum();
+                        d3.select(this).transition().duration(120)
+                            .attr("r", _isEndA(_ptA) ? recomputedDotR + 2.5 : recomputedDotR)
+                            .attr("stroke-width", _isEndA(_ptA) ? 2.5 : 1);
+                        hideTooltip();
+                    });
+                dotsSel.exit().remove();
+
+                const lastPoint = rec.last;
+                const node = d3.select(this).select("g.final-node");
+                if (lastPoint) {
+                    const slotA = _nodeAtA.get(series.id);
+                    const dxA = xScale(lastPoint.date);
+                    const dyA = yScale(lastPoint.end);
+                    const cx = dxA + _nodeGapA;
+                    const cy = slotA ? slotA.y : dyA;
+                    const logoUrl = getOrgLogo(series.id) || "";
+                    node.raise();
+                    node.style("display", null);
+                    const bendA = (dxA + cx - r) / 2;
+                    _leadersA.push({ id: series.id, color: getOrgColor(series.id),
+                        d: `M${dxA},${dyA}C${bendA},${dyA} ${bendA},${cy} ${cx - r},${cy}` });
+                    node.select("circle.final-outline").attr("cx", cx).attr("cy", cy).attr("r", r)
+                        .attr("fill", getNodeFill(series.id, nodeFill)).attr("stroke", getOrgColor(series.id)).attr("stroke-width", 2);
+                    node.select("image.final-logo").attr("href", logoUrl)
+                        .attr("x", cx - logoSize / 2).attr("y", cy - logoSize / 2)
+                        .attr("width", logoSize).attr("height", logoSize)
+                        .attr("preserveAspectRatio", "xMidYMid slice").attr("clip-path", "url(#logoCircleClip)");
+                    node.style("pointer-events", "all")
+                        .on("mouseenter", (event) => { showTooltip(event, { ...lastPoint, seriesId: series.id }); })
+                        .on("mousemove", (event) => { moveTooltip(event, { ...lastPoint, seriesId: series.id }); })
+                        .on("mouseleave", () => { hideTooltip(); });
+                } else {
+                    node.style("display", "none");
+                }
+            });
+            _leaderLayerA.selectAll("path.node-leader").data(_leadersA, d => d.id)
+                .join("path").attr("class", "node-leader")
+                .attr("stroke", d => d.color).attr("d", d => d.d);
+            _leaderLayerA.raise();
+            root.selectAll("g.series-group").raise();
+            updateDateUI();
+        }
+
+        function setupAnimation() {
+            if (!timelineDates.length) { return; }
+            const clampIndex = v => Math.max(0, Math.min(v, timelineDates.length - 1));
+            const findStartIdx = (date) => { let i = timelineDates.findIndex(d => d.getTime() >= date.getTime()); return clampIndex(i === -1 ? timelineDates.length - 1 : i); };
+            const findEndIdx = (date) => { let idx = timelineDates.length - 1; for (let i = idx; i >= 0; i--) { if (timelineDates[i].getTime() <= date.getTime()) { idx = i; break; } } return clampIndex(idx); };
+            const startIdx = findStartIdx(DEFAULT_START_DATE);
+            const endIdx = findEndIdx(DEFAULT_END_DATE);
+            animDefaultStart = startIdx;
+            animDefaultEnd = endIdx;
+            animWindowSize = Math.max(1, animDefaultEnd - animDefaultStart);
+            currentEnd = animDefaultEnd;
+            currentStart = Math.max(0, currentEnd - animWindowSize);
+            animTargetEnd = timelineDates.length - 1;
+            updateFrameRange(currentStart, currentEnd);
+            startTimer();
+        }
+
+        function tick() {
+            const hardStop = Math.min(animTargetEnd, timelineDates.length - 1);
+            if (currentEnd >= hardStop) {
+                stopTimer();
+                if (replayTimeout) { window.clearTimeout(replayTimeout); }
+                replayTimeout = window.setTimeout(() => {
+                    currentEnd = animDefaultEnd;
+                    currentStart = Math.max(0, currentEnd - animWindowSize);
+                    updateFrameRange(currentStart, currentEnd);
+                    startTimer();
+                }, REPLAY_DELAY);
+                return;
+            }
+            const nextEnd = Math.min(hardStop, currentEnd + autoStep);
+            const nextStart = Math.max(0, nextEnd - animWindowSize);
+            currentStart = nextStart;
+            currentEnd = nextEnd;
+            updateFrameRange(currentStart, currentEnd);
+        }
+
+        function startTimer() { stopTimer(); autoTimer = window.setInterval(tick, autoDelay); }
+        function stopTimer() { if (autoTimer) { window.clearInterval(autoTimer); autoTimer = null; } }
+        function restartTimerIfPlaying() { if (autoTimer) { startTimer(); } }
+
+        function setAutoStep(n) { autoStep = Math.max(STEP_MIN, Math.min(STEP_MAX, Math.round(n))); restartTimerIfPlaying(); }
+        function setAutoDelay(ms) { autoDelay = Math.max(DELAY_MIN, Math.min(DELAY_MAX, Math.round(ms))); restartTimerIfPlaying(); }
+
+        function bindSpeedKeys() {
+            window.addEventListener("keydown", e => {
+                if (e.key === "-" || e.key === "_") { setAutoDelay(autoDelay + 150); }
+                else if (e.key === "=" || e.key === "+") { setAutoDelay(autoDelay - 120); }
+                else if (e.key === "[") { setAutoStep(autoStep - 1); }
+                else if (e.key === "]") { setAutoStep(autoStep + 1); }
+            });
+            window.AnimationSpeed = { setAutoStep, setAutoDelay };
+        }
+
+        function updateDateUI() {
+            if (!timelineDates.length || !dateDisplayEl) { return; }
+            const idx = Math.max(0, Math.min(currentEnd, timelineDates.length - 1));
+            const d = timelineDates[idx];
+            const endDate = new Date(d.getTime());
+            endDate.setUTCDate(endDate.getUTCDate() + 7);
+            dateDisplayEl.textContent = idx === timelineDates.length - 1 ? "Today" : dateFormatter(endDate);
+        }
+
+        function showTooltip(event, point) {
+            tooltip.style("opacity", 1);
+            moveTooltip(event, point);
+        }
+
+        function moveTooltip(event, point) {
+            const [x, y] = d3.pointer(event, vizEl);
+            const dateText = point.date ? dateFormatter(point.date) : (point.week ? `Week ${point.week}` : "Week");
+            const deltaText = Number.isFinite(point.delta) ? formatValue(point.delta) : "0";
+            const metricVal = ANIM ? (Number.isFinite(point.end) ? point.end : 0) : (Number.isFinite(point.value) ? point.value : 0);
+            tooltip.html(`<strong>${point.id}</strong><br>${dateText}<br>${METRIC.label} so far: ${formatValue(metricVal)}<br>This week: ${deltaText}`);
+            const ttNode = tooltip.node();
+            const ttWidth = ttNode ? ttNode.offsetWidth : 0;
+            const left = Math.max(6, x - ttWidth - 14);
+            const top = Math.max(6, y - 28);
+            tooltip.style("left", `${left}px`).style("top", `${top}px`);
+        }
+
+        function hideTooltip() {
+            tooltip.style("opacity", 0);
+        }
+
+        function onResize() {
+            render();
+            if (ANIM) { updateFrameRange(currentStart, currentEnd); }
+        }
+        if (typeof ResizeObserver !== "undefined" && vizEl) {
+            const chartObserver = new ResizeObserver(onResize);
+            chartObserver.observe(vizEl);
+        }
+        window.addEventListener("resize", onResize);
+        svg.on("mouseleave", hideTooltip);
+    </script>
+<style>
+    :root {
+        --fs-control: clamp(9.9px, 1.54vw, 14.3px);
+    }
+
+    .viz-grid {
+        grid-template-rows: 16fr auto auto 1fr;
+    }
+
+    .viz-grid.has-date {
+        grid-template-rows: 15fr auto auto auto 1fr;
+    }
+
+    .viz-grid.no-footer {
+        grid-template-rows: 16fr auto auto;
+    }
+
+    .viz-grid.no-footer.has-date {
+        grid-template-rows: 15fr auto auto auto;
+    }
+
+    .has-date #container2 {
+        grid-row: 4;
+    }
+
+    .has-date #container3,
+    .has-date #container4 {
+        grid-row: 5;
+    }
+
+    #container6 {
+        grid-row: 3;
+        grid-column: 1 / span 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+    }
+
+    #container5 {
+        grid-row: 2;
+        grid-column: 1 / span 2;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        min-width: 0;
+    }
+
+    #container2 {
+        grid-row: 3;
+        position: relative;
+        justify-content: center;
+        gap: clamp(8px, 2vw, 20px);
+        flex-wrap: wrap;
+        padding: clamp(4px, 0.5vh, 8px) 0;
+    }
+
+    #container3 {
+        grid-row: 4;
+    }
+
+    #container4 {
+        grid-row: 4;
+    }
+
+    .viz-controls {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(6px, 1vw, 12px);
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+
+    .window-slider {
+        position: relative;
+        width: clamp(150px, 22vw, 260px);
+        height: 30px;
+        flex-shrink: 0;
+    }
+
+    .window-track {
+        position: absolute;
+        top: 8px;
+        left: 0;
+        right: 0;
+        height: 6px;
+        border-radius: 3px;
+        background: #e2e8f0;
+        pointer-events: none;
+    }
+
+    .window-mark {
+        position: absolute;
+        top: 4px;
+        width: 1px;
+        height: 14px;
+        background: rgba(17, 24, 39, 0.35);
+        pointer-events: none;
+    }
+
+    .window-year {
+        position: absolute;
+        top: 19px;
+        transform: translateX(-50%);
+        font-size: calc(var(--fs-control) * 0.72);
+        font-weight: 600;
+        line-height: 1;
+        color: #64748b;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    .window-fill {
+        position: absolute;
+        top: 8px;
+        height: 6px;
+        border-radius: 3px;
+        background: #2756d3;
+        pointer-events: none;
+    }
+
+    .window-slider input {
+        -webkit-appearance: none;
+        appearance: none;
+        position: absolute;
+        top: 8px;
+        left: 0;
+        width: 100%;
+        height: 6px;
+        margin: 0;
+        background: transparent;
+        pointer-events: none;
+        outline: none;
+    }
+
+    .window-slider input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #2756d3;
+        border: 3px solid #fff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+        cursor: pointer;
+        pointer-events: auto;
+    }
+
+    .window-slider input::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #2756d3;
+        border: 3px solid #fff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.35);
+        cursor: pointer;
+        pointer-events: auto;
+    }
+
+    .window-label {
+        font-size: var(--fs-control);
+        font-weight: 600;
+        color: #475569;
+        white-space: nowrap;
+        min-width: 5.2em;
+    }
+
+    .window-label.start {
+        text-align: right;
+    }
+
+    .node-leader {
+        fill: none;
+        stroke-width: 1.3px;
+        stroke-opacity: 0.45;
+        stroke-linecap: round;
+    }
+
+    .shot-slot {
+        position: absolute;
+        right: 0;
+        display: flex;
+        align-items: center;
+    }
+
+
+    .selector-group {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(1.6px, 0.4vw, 4.8px);
+        padding: clamp(1.6px, 0.32vw, 3.2px);
+        border-radius: 4.8px;
+        border: 1px solid rgba(17, 24, 39, 0.15);
+        background: #f8fafc;
+        max-width: 100%;
+        flex-shrink: 1;
+        min-width: 0;
+    }
+
+    .selector-pill {
+        position: absolute;
+        top: 0;
+        left: 0;
+        background: #2756d3;
+        border-radius: 4.8px;
+        z-index: 0;
+        pointer-events: none;
+        transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .selector-button {
+        position: relative;
+        z-index: 1;
+        border: none;
+        background: transparent;
+        padding: clamp(3.2px, 0.64vh, 6.4px) clamp(6.4px, 1.2vw, 11.2px);
+        border-radius: 4.8px;
+        font-size: calc(var(--fs-control) * 0.8);
+        font-weight: 600;
+        color: #475569;
+        cursor: pointer;
+        transition: color 0.2s ease;
+        white-space: nowrap;
+        flex-shrink: 1;
+        min-width: 0;
+    }
+
+    .selector-button.active {
+        color: #fff;
+    }
+
+    .selector-button[data-hint]:hover {
+        z-index: 6;
+    }
+
+    .selector-button[data-hint]::after,
+    .selector-button[data-hint]::before {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.14s ease, visibility 0.14s ease;
+    }
+
+    .selector-button[data-hint]::after {
+        content: attr(data-hint);
+        position: absolute;
+        bottom: calc(100% + 9px);
+        left: 50%;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: min(300px, 46vw);
+        padding: 6px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--tooltip-border);
+        background: var(--tooltip-bg);
+        color: var(--text);
+        box-shadow: 0 4px 14px var(--tooltip-shadow);
+        font-size: calc(var(--fs-control) * 0.92);
+        font-weight: 500;
+        line-height: 1.35;
+        text-align: center;
+        white-space: normal;
+    }
+
+    .selector-button[data-hint]::before {
+        content: "";
+        position: absolute;
+        bottom: calc(100% + 4px);
+        left: 50%;
+        z-index: 1;
+        width: 11px;
+        height: 11px;
+        transform: translateX(-50%) rotate(45deg);
+        background: var(--tooltip-bg);
+        border-right: 1px solid var(--tooltip-border);
+        border-bottom: 1px solid var(--tooltip-border);
+    }
+
+    .selector-button[data-hint]:hover::after,
+    .selector-button[data-hint]:hover::before,
+    .selector-button[data-hint]:focus-visible::after,
+    .selector-button[data-hint]:focus-visible::before {
+        opacity: 1;
+        visibility: visible;
+        transition-delay: 0.18s;
+    }
+
+    .selector-check {
+        display: inline-flex;
+        align-items: center;
+        gap: clamp(4px, 0.64vw, 6.4px);
+        padding: clamp(3.2px, 0.64vh, 6.4px) clamp(6.4px, 1.2vw, 11.2px);
+        border-radius: 4.8px;
+        border: 1px solid rgba(17, 24, 39, 0.15);
+        background: #f8fafc;
+        font-size: calc(var(--fs-control) * 0.8);
+        font-weight: 600;
+        color: #475569;
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .selector-check input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    .selector-check .box {
+        position: relative;
+        width: 1.05em;
+        height: 1.05em;
+        border-radius: 4px;
+        border: 1.5px solid rgba(17, 24, 39, 0.3);
+        background: #fff;
+        transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .selector-check .box::after {
+        content: "";
+        position: absolute;
+        left: 32%;
+        top: 12%;
+        width: 26%;
+        height: 55%;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(42deg) scale(0.4);
+        opacity: 0;
+        transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .selector-check input:checked + .box {
+        background: #2756d3;
+        border-color: #2756d3;
+    }
+
+    .selector-check input:checked + .box::after {
+        opacity: 1;
+        transform: rotate(42deg) scale(1);
+    }
+
+    .selector-check input:focus-visible + .box {
+        outline: 2px solid #2756d3;
+        outline-offset: 2px;
+    }
+
+    .shot-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: clamp(3.2px, 0.64vh, 6.4px);
+        border-radius: 4.8px;
+        border: 1px solid rgba(17, 24, 39, 0.15);
+        background: #f8fafc;
+        color: #475569;
+        font-size: calc(var(--fs-control) * 0.8);
+        cursor: pointer;
+        transition: color 0.2s ease;
+    }
+
+    .shot-button svg {
+        width: 1.35em;
+        height: 1.35em;
+        display: block;
+    }
+
+    .shot-button:hover {
+        color: #2756d3;
+    }
+
+    .shot-button[disabled] {
+        cursor: progress;
+        opacity: 0.55;
+    }
+
+    body.dark .window-track {
+        background: rgba(255, 255, 255, 0.12);
+    }
+
+    body.dark .window-fill {
+        background: #8ab4ff;
+    }
+
+    body.dark .window-slider input::-webkit-slider-thumb,
+    body.dark .window-slider input::-moz-range-thumb {
+        background: #8ab4ff;
+        border-color: #0b0f14;
+    }
+
+    body.dark .window-label {
+        color: var(--text);
+    }
+
+    body.dark .window-mark {
+        background: rgba(255, 255, 255, 0.35);
+    }
+
+    body.dark .window-year {
+        color: var(--text-muted);
+    }
+
+    body.dark .selector-check .box {
+        border-color: rgba(255, 255, 255, 0.3);
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    body.dark .selector-check input:checked + .box {
+        background: #2756d3;
+        border-color: #2756d3;
+    }
+
+    body.dark .selector-check {
+        color: var(--text);
+    }
+
+    body.dark .selector-group,
+    body.dark .selector-check,
+    body.dark .shot-button {
+        background: rgba(255, 255, 255, 0.05);
+        border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    body.dark .selector-button,
+    body.dark .shot-button {
+        color: var(--text);
+    }
+
+    body.dark .selector-button.active {
+        color: #fff;
+    }
+
+    body.dark .shot-button:hover {
+        color: #8ab4ff;
+    }
+
+    @media (max-width: 640px), (max-height: 520px) {
+        #container5,
+        #container6 {
+            display: none;
+        }
+    }
+
+    @media (max-height: 480px) {
+        .viz-grid,
+        .viz-grid.has-date {
+            grid-template-rows: 1fr;
+            row-gap: 0;
+            padding: 0;
+        }
+
+        .y-axis-container {
+            display: none;
+        }
+    }
+</style>
+<script>
+    (function () {
+        const SHOT_SCALE = Math.max(1, Math.min(6, Number(_params.get("scale")) || 3));
+        const FONT_STACK = "system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Helvetica, Arial, sans-serif";
+        const COPIED_PROPS = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-opacity",
+            "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "opacity", "font-family",
+            "font-size", "font-weight", "font-style", "letter-spacing", "text-anchor",
+            "dominant-baseline", "paint-order", "display", "visibility", "text-shadow"];
+
+        const RANGE_MIN = "2022-03";
+        const RANGE_MAX = "2026-11";
+        const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+        const SHOW_NOTE = _params.get("footnote") !== "0";
+        const SHOW_LOGO = _params.get("logo") !== "0";
+        const SHOW_SOURCE = _params.get("source") !== "0";
+        const HAS_UNIFORM = true;
+        const UNIFORM = HAS_UNIFORM
+            && new URLSearchParams(window.location.search).get("uniform") !== "0";
+        const currentStart = (typeof _startISO === "string" ? _startISO : "2025-01-01").slice(0, 7);
+        const CONTROLS = [
+            {param: "mode", active: DARK ? "dark" : "light", clear: "light",
+                options: [["Light", "light"], ["Dark", "dark"]]},
+            {param: "animation", active: ANIM ? "1" : "0", clear: "0",
+                options: [["Static", "0"], ["Animated", "1"]]},
+        ];
+        if (HAS_UNIFORM) {
+            CONTROLS.push({param: "uniform", active: UNIFORM ? "1" : "0", clear: "1", options: [
+                ["Recounted today", "1", "Every week recounted on the latest snapshot, so repos that "
+                    + "passed the download threshold later are included in the week they were created"],
+                ["As published", "0", "Each week as it was counted when that week was first published"],
+            ]});
+        }
+
+        function monthList(from, to) {
+            const months = [];
+            let [year, month] = from.split("-").map(Number);
+            const [lastYear, lastMonth] = to.split("-").map(Number);
+            while (year < lastYear || (year === lastYear && month <= lastMonth)) {
+                months.push(`${year}-${String(month).padStart(2, "0")}`);
+                month += 1;
+                if (month > 12) { month = 1; year += 1; }
+            }
+            return months;
+        }
+
+        function monthLabel(value) {
+            const [year, month] = value.split("-");
+            return `${MONTH_NAMES[Number(month) - 1]} ${year}`;
+        }
+
+        function setParams(changes) {
+            const query = new URLSearchParams(window.location.search);
+            Object.entries(changes).forEach(([name, value]) => {
+                if (value === null) query.delete(name); else query.set(name, value);
+            });
+            window.location.search = query.toString();
+        }
+
+        function setParam(name, value, clear) {
+            setParams({[name]: value === clear ? null : value});
+        }
+
+        function positionPill(group) {
+            const pill = group._pill, btn = group.querySelector(".selector-button.active");
+            if (!pill) return;
+            if (!btn) { pill.style.display = "none"; return; }
+            pill.style.display = "";
+            pill.style.width = btn.offsetWidth + "px";
+            pill.style.height = btn.offsetHeight + "px";
+            pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+        }
+
+        function initPill(group) {
+            const pill = document.createElement("span");
+            pill.className = "selector-pill";
+            pill.style.transition = "none";
+            group.insertBefore(pill, group.firstChild);
+            group._pill = pill;
+            positionPill(group);
+            requestAnimationFrame(() => { pill.style.transition = ""; });
+        }
+
+        function buildCompanyCheck() {
+            const label = document.createElement("label");
+            label.className = "selector-check";
+            label.dataset.hint = "Hides organisations that are not companies";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.checked = ONLY_COMPANIES;
+            const box = document.createElement("span");
+            box.className = "box";
+            const text = document.createElement("span");
+            text.textContent = "Only companies";
+            label.append(input, box, text);
+            input.addEventListener("change", () =>
+                setParam("companies", input.checked ? "1" : "0", "1"));
+            return label;
+        }
+
+        function buildGroup(spec) {
+            const group = document.createElement("div");
+            group.className = "selector-group";
+            group.setAttribute("role", "group");
+            group.setAttribute("aria-label", spec.param);
+            spec.options.forEach(([label, value, hint]) => {
+                const btn = document.createElement("button");
+                btn.className = "selector-button" + (value === spec.active ? " active" : "");
+                btn.type = "button";
+                btn.textContent = label;
+                if (hint) btn.dataset.hint = hint;
+                btn.setAttribute("aria-pressed", String(value === spec.active));
+                btn.addEventListener("click", () => setParam(spec.param, value, spec.clear));
+                group.appendChild(btn);
+            });
+            return group;
+        }
+
+        function buildWindowSlider() {
+            const months = monthList(RANGE_MIN, RANGE_MAX);
+            const last = months.length - 1;
+            const clampIndex = value => Math.min(last, Math.max(0, months.indexOf(value)));
+            const endParam = new URLSearchParams(window.location.search).get("end");
+            let lo = months.indexOf(currentStart) >= 0 ? clampIndex(currentStart) : 0;
+            let hi = endParam && months.indexOf(endParam.slice(0, 7)) >= 0
+                ? clampIndex(endParam.slice(0, 7)) : last;
+            if (hi <= lo) { hi = Math.min(last, lo + 1); }
+
+            const wrap = document.createElement("div");
+            wrap.className = "window-slider";
+            wrap.setAttribute("role", "group");
+            wrap.setAttribute("aria-label", "Time window");
+            const track = document.createElement("div");
+            track.className = "window-track";
+            const fill = document.createElement("div");
+            fill.className = "window-fill";
+            wrap.append(track, fill);
+
+            const startLabel = document.createElement("span");
+            startLabel.className = "window-label start";
+            const endLabel = document.createElement("span");
+            endLabel.className = "window-label end";
+
+            months.forEach((month, index) => {
+                if (!month.endsWith("-01") || index === 0 || index === last) { return; }
+                const left = (index / last) * 100 + "%";
+                const mark = document.createElement("div");
+                mark.className = "window-mark";
+                mark.style.left = left;
+                const year = document.createElement("span");
+                year.className = "window-year";
+                year.style.left = left;
+                year.textContent = month.slice(0, 4);
+                wrap.append(mark, year);
+            });
+
+            const inputs = ["start", "end"].map(kind => {
+                const input = document.createElement("input");
+                input.type = "range";
+                input.min = "0";
+                input.max = String(last);
+                input.step = "1";
+                input.value = String(kind === "start" ? lo : hi);
+                input.setAttribute("aria-label", kind === "start" ? "Window start" : "Window end");
+                wrap.appendChild(input);
+                return input;
+            });
+
+            function paint() {
+                fill.style.left = (lo / last) * 100 + "%";
+                fill.style.width = ((hi - lo) / last) * 100 + "%";
+                startLabel.textContent = monthLabel(months[lo]);
+                endLabel.textContent = monthLabel(months[hi]);
+            }
+
+            inputs[0].addEventListener("input", () => {
+                lo = Math.min(Number(inputs[0].value), hi - 1);
+                inputs[0].value = String(lo);
+                paint();
+            });
+            inputs[1].addEventListener("input", () => {
+                hi = Math.max(Number(inputs[1].value), lo + 1);
+                inputs[1].value = String(hi);
+                paint();
+            });
+            inputs.forEach(input => input.addEventListener("change", () => setParams({
+                start: months[lo],
+                end: hi === last ? null : months[hi],
+            })));
+
+            wrap.addEventListener("pointerdown", event => {
+                if (event.target !== wrap && event.target !== track && event.target !== fill) { return; }
+                const box = wrap.getBoundingClientRect();
+                const index = Math.round(((event.clientX - box.left) / box.width) * last);
+                const target = Math.abs(index - lo) <= Math.abs(index - hi) ? 0 : 1;
+                inputs[target].value = String(Math.min(last, Math.max(0, index)));
+                inputs[target].dispatchEvent(new Event("input"));
+                inputs[target].dispatchEvent(new Event("change"));
+            });
+
+            paint();
+            const group = document.createElement("div");
+            group.className = "viz-controls";
+            group.append(startLabel, wrap, endLabel);
+            return group;
+        }
+
+        function loadImage(src) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error("could not load " + src.slice(0, 60)));
+                img.src = src;
+            });
+        }
+
+        async function dataURI(url) {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
+            const blob = await response.blob();
+            return await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(blob);
+            });
+        }
+
+        function copyComputedStyles(source, clone) {
+            const from = [source, ...source.querySelectorAll("*")];
+            const to = [clone, ...clone.querySelectorAll("*")];
+            from.forEach((node, i) => {
+                const computed = getComputedStyle(node);
+                let css = "";
+                COPIED_PROPS.forEach(prop => {
+                    const value = computed.getPropertyValue(prop);
+                    if (value) css += `${prop}:${value};`;
+                });
+                to[i].setAttribute("style", css);
+            });
+        }
+
+        async function inlineImages(root) {
+            const cache = new Map();
+            await Promise.all([...root.querySelectorAll("image")].map(async node => {
+                const href = node.getAttribute("href") || node.getAttribute("xlink:href");
+                if (!href || href.startsWith("data:")) return;
+                if (!cache.has(href)) cache.set(href, dataURI(href).catch(() => null));
+                const encoded = await cache.get(href);
+                if (encoded) {
+                    node.setAttribute("href", encoded);
+                    node.removeAttribute("xlink:href");
+                } else {
+                    node.remove();
+                }
+            }));
+        }
+
+        async function renderChartImage(width, height) {
+            const chart = document.getElementById("chart");
+            const clone = chart.cloneNode(true);
+            copyComputedStyles(chart, clone);
+            await inlineImages(clone);
+            clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+            clone.setAttribute("width", width * SHOT_SCALE);
+            clone.setAttribute("height", height * SHOT_SCALE);
+            const markup = new XMLSerializer().serializeToString(clone);
+            return loadImage("data:image/svg+xml;charset=utf-8," + encodeURIComponent(markup));
+        }
+
+        function fileName() {
+            const mode = DARK ? "dark" : "light";
+            return `hf-orgs-${currentStart}-${mode}${ANIM ? "-animated" : ""}.png`;
+        }
+
+        async function exportPNG() {
+            const grid = document.querySelector(".viz-grid");
+            const chart = document.getElementById("chart");
+            const yLabel = document.getElementById("yLabel");
+            const note = document.querySelector(".logo-note");
+            const source = document.querySelector(".source-text");
+            const logo = document.querySelector("#container4 img");
+
+            const gridBox = grid.getBoundingClientRect();
+            const chartBox = chart.getBoundingClientRect();
+            const yBox = yLabel.getBoundingClientRect();
+            const noteStyle = getComputedStyle(note);
+            const sourceStyle = getComputedStyle(source);
+            const yStyle = getComputedStyle(yLabel);
+
+            const noteSize = parseFloat(noteStyle.fontSize);
+            const sourceSize = parseFloat(sourceStyle.fontSize);
+            const ySize = parseFloat(yStyle.fontSize);
+            const logoHeight = Math.max(22, sourceSize * 2);
+            const gap = Math.max(10, sourceSize);
+            const dateBox = document.getElementById("dateDisplay");
+            const showDate = Boolean(dateBox && dateBox.textContent.trim() && dateBox.offsetParent);
+            const noteRow = SHOW_NOTE || showDate;
+            const creditRow = SHOW_LOGO || SHOW_SOURCE;
+            const footer = gap * 2 + (noteRow ? noteSize * 1.6 : 0)
+                + (creditRow ? Math.max(logoHeight, sourceSize * 1.6) + gap : 0);
+
+            const width = gridBox.width;
+            const height = chartBox.height + footer;
+            const padX = chartBox.left - gridBox.left;
+
+            const [chartImage, logoImage] = await Promise.all([
+                renderChartImage(chartBox.width, chartBox.height),
+                SHOW_LOGO ? dataURI(logo.getAttribute("src")).then(loadImage) : null,
+            ]);
+
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(width * SHOT_SCALE);
+            canvas.height = Math.round(height * SHOT_SCALE);
+            const ctx = canvas.getContext("2d");
+            ctx.scale(SHOT_SCALE, SHOT_SCALE);
+            ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.save();
+            ctx.translate(yBox.left - gridBox.left + yBox.width / 2, chartBox.height / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = `600 ${ySize}px ${FONT_STACK}`;
+            ctx.fillStyle = yStyle.color;
+            ctx.fillText(yLabel.textContent, 0, 0);
+            ctx.restore();
+
+            ctx.drawImage(chartImage, padX, 0, chartBox.width, chartBox.height);
+
+            const noteY = chartBox.height + gap;
+            ctx.textBaseline = "top";
+            if (SHOW_NOTE) {
+                ctx.textAlign = "right";
+                ctx.font = `italic ${noteSize}px ${FONT_STACK}`;
+                ctx.fillStyle = noteStyle.color;
+                ctx.fillText(note.textContent, width - padX, noteY);
+            }
+
+            if (showDate) {
+                const dateStyle = getComputedStyle(dateBox);
+                ctx.textAlign = "left";
+                ctx.font = `700 ${parseFloat(dateStyle.fontSize)}px ${FONT_STACK}`;
+                ctx.fillStyle = dateStyle.color;
+                ctx.fillText(dateBox.textContent.trim(), padX, noteY);
+            }
+
+            const rowY = noteY + (noteRow ? noteSize * 1.6 + gap : 0);
+            if (SHOW_SOURCE) {
+                ctx.textAlign = "left";
+                ctx.font = `600 ${sourceSize}px ${FONT_STACK}`;
+                ctx.fillStyle = sourceStyle.color;
+                ctx.fillText(source.textContent, padX, rowY + (logoHeight - sourceSize) / 2);
+            }
+            if (SHOW_LOGO && logoImage) {
+                const logoWidth = logoHeight * (logoImage.width / logoImage.height || 3);
+                ctx.drawImage(logoImage, width - padX - logoWidth, rowY, logoWidth, logoHeight);
+            }
+
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+            if (!blob) throw new Error("the browser produced no image");
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = fileName();
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        }
+
+        function buildShotButton() {
+            const btn = document.createElement("button");
+            btn.className = "shot-button";
+            btn.type = "button";
+            btn.title = "Download this view as PNG";
+            btn.setAttribute("aria-label", "Download this view as PNG");
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"'
+                + ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                + '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>'
+                + '<circle cx="12" cy="13" r="4"/></svg>';
+            btn.addEventListener("click", async () => {
+                btn.disabled = true;
+                try {
+                    await exportPNG();
+                } catch (error) {
+                    console.error("screenshot failed", error);
+                    window.alert("Screenshot failed: " + error.message);
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+            return btn;
+        }
+
+        function mount() {
+            const grid = document.querySelector(".viz-grid");
+            const container = document.getElementById("container2");
+            const bare = _params.get("controls") === "0";
+            const note = document.querySelector(".logo-note");
+            if (note) {
+                const footnote = document.createElement("div");
+                footnote.id = "container5";
+                footnote.className = "container footnote-container";
+                if (!SHOW_NOTE) footnote.style.display = "none";
+                footnote.appendChild(note);
+                grid.insertBefore(footnote, container);
+            }
+
+            if (!SHOW_SOURCE) document.getElementById("container3").style.display = "none";
+            if (!SHOW_LOGO) document.getElementById("container4").style.display = "none";
+            if (!SHOW_SOURCE && !SHOW_LOGO) grid.classList.add("no-footer");
+
+            const dateBox = document.getElementById("dateDisplay");
+            if (ANIM && dateBox) {
+                const dateRow = document.createElement("div");
+                dateRow.id = "container6";
+                dateRow.className = "container date-container";
+                dateRow.appendChild(dateBox);
+                grid.insertBefore(dateRow, container);
+                grid.classList.add("has-date");
+            }
+
+            if (bare) {
+                container.style.display = "none";
+                return;
+            }
+
+            const controls = document.createElement("div");
+            controls.className = "viz-controls";
+            const groups = CONTROLS.map(buildGroup);
+            groups.forEach(group => controls.appendChild(group));
+            controls.appendChild(buildCompanyCheck());
+            controls.appendChild(buildWindowSlider());
+
+            const slot = document.createElement("div");
+            slot.className = "shot-slot";
+            slot.appendChild(buildShotButton());
+
+            container.append(controls, slot);
+            groups.forEach(initPill);
+            window.addEventListener("resize", () => groups.forEach(group => {
+                const pill = group._pill;
+                if (pill) pill.style.transition = "none";
+                positionPill(group);
+                requestAnimationFrame(() => { if (pill) pill.style.transition = ""; });
+            }));
+        }
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", mount);
+        } else {
+            mount();
+        }
+    })();
+</script>
+</body>
+
+</html>
