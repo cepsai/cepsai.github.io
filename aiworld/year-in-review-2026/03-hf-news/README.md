@@ -100,6 +100,11 @@ the animation and `?animation=0` are unchanged.
 21. Franri's edits, 2026-12-03. Event 4, the DOJ probe, is removed. Events 1, 2 and 3 each
     have their own colour: red, emerald and amber. Event 3 is now its own category, "Netflix
     Film". The category legend is gone. The legend row keeps only the Skip and Replay button.
+22. Franri's edits, 2026-12-03. The event list starts larger, up to W/45 or H/22 px, capped at
+    22 px. It first tries the full text on one line. If that does not fit, the full text wraps
+    to the width left of 9 Aug. Short labels are now the last fallback, and always used under
+    600 px wide or 420 px tall. The source size `--fs-meta` now uses the house 1.6vw slope in
+    place of 1.1vw, with the 20 px cap kept.
 
 ## Embed URL
 

@@ -7,7 +7,7 @@
 :root {
     --fs-control:  clamp(9px, 1.4vw, 13px);
     --fs-legend:   clamp(0.625rem, 1.1vw, 1.25rem);
-    --fs-meta:     clamp(10px, 1.1vw, 20px);
+    --fs-meta:     clamp(10px, 1.6vw, 20px);
     --fs-slider:   clamp(11px, 1.2vw, 13px);
     --breakpoint-compact: 500px;
 }
@@ -240,6 +240,7 @@ a .logo,
 .ev-date { font-size: .8em; font-weight: var(--fw-regular); white-space: nowrap; line-height: 1;
   border-bottom: 0.75px solid var(--ink); padding-bottom: 0; margin-bottom: .25em; }
 .ev-text { font-weight: var(--fw-regular); white-space: nowrap; }
+.ev-list.wrap .ev-text { white-space: normal; }
 .ev-item .short { display: none; }
 .ev-list.tight .ev-item .long { display: none; }
 .ev-list.tight .ev-item .short { display: inline; }
@@ -618,15 +619,17 @@ function draw(){
   txt.append("span").attr("class","ev-text short").text(d => d.short);
   const maxW = Math.max(150, x(parseDate("2026-08-09")) - 24);
   const availH = (y(EV[0].value) - markerR - 10) - 2;
-  let fs = Math.max(10, Math.min(22, W / 64));
-  list.style("--evfs", fs + "px");
-  const tooTall = () => list.node().offsetHeight > availH;
-  const tooWide = () => list.node().offsetWidth > maxW;
-  const misfit = () => tooTall() || tooWide();
-  if (W < 600 || H < 420) list.classed("tight", true);
-  while (misfit() && fs > 12) { fs -= 0.5; list.style("--evfs", fs + "px"); }
-  if (misfit()) list.classed("tight", true);
-  while (misfit() && fs > 9) { fs -= 0.5; list.style("--evfs", fs + "px"); }
+  const maxFs = Math.max(13, Math.min(22, W / 45, H / 22));
+  const misfit = () => list.node().offsetHeight > availH || list.node().offsetWidth > maxW;
+  function fitFont(minFs){
+    for (let f = maxFs; f >= minFs; f -= 0.5){ list.style("--evfs", f + "px"); if (!misfit()) return true; }
+    return false;
+  }
+  // full text on one line, then full text wrapped to the free width, then short labels
+  const roomy = W >= 600 && H >= 420;
+  let ok = roomy && fitFont(13);
+  if (!ok && roomy){ list.classed("wrap", true).style("max-width", maxW + "px"); ok = fitFont(12); }
+  if (!ok){ list.classed("wrap", false).style("max-width", null).classed("tight", true); fitFont(9); }
   const freeW = x(parseDate("2026-07-05")) - 8;
   const freeH = y(20) - 2;
   const listW = list.node().offsetWidth, listH = list.node().offsetHeight;
