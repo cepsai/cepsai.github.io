@@ -297,26 +297,23 @@ const BREAKPOINT_COMPACT = 500;
 const SERIES_NAME = "Hugging Face";
 const Y_AXIS_TITLE = "News search interest";
 const LINE_LABEL = "Weekly Google News search interest in “Hugging Face” (peak week = 100)";
-const CATEGORY_ORDER = ["OpenAI Hack", "Nvidia Acquisition", "DOJ Scrutiny"];
-const COLORS = { line:"#2756d3", "OpenAI Hack":"#E53229", "Nvidia Acquisition":"#10b981", "DOJ Scrutiny":"#f59e0b" };
-const INK = { "OpenAI Hack":"#E53229", "Nvidia Acquisition":"#047857", "DOJ Scrutiny":"#b45309" };
-const TEXT_ON = { "OpenAI Hack":HOUSE.paper, "Nvidia Acquisition":HOUSE.paper, "DOJ Scrutiny":HOUSE.ink };
+const COLORS = { line:"#2756d3" };
 const SOURCE_NAME = "Google Trends";
 const SOURCE_HREF = "https://trends.google.com/";
 
 const EVENTS = [
   { id:1, week:"2026-07-19", date:"July 21", cat:"OpenAI Hack",
+    color:"#E53229", ink:"#E53229", textOn:HOUSE.paper,
     long:"OpenAI says the AI agent found inside Hugging Face’s systems was its own",
     short:"OpenAI owns up to hack" },
   { id:2, week:"2026-08-23", date:"August 24", cat:"Nvidia Acquisition",
+    color:"#10b981", ink:"#047857", textOn:HOUSE.paper,
     long:"Sale reports, then Nvidia agrees to buy Hugging Face on Sep 3",
     short:"Nvidia deal" },
-  { id:3, week:"2026-10-11", date:"October 12", cat:"OpenAI Hack",
+  { id:3, week:"2026-10-11", date:"October 12", cat:"Netflix Film",
+    color:"#f59e0b", ink:"#b45309", textOn:HOUSE.ink,
     long:"Netflix releases ‘AI Gone Wild’ on the hack",
-    short:"Netflix film" },
-  { id:4, week:"2026-10-25", date:"October 28", cat:"DOJ Scrutiny",
-    long:"Reuters: the US DOJ looks into the Nvidia deal",
-    short:"DOJ looks into deal" }
+    short:"Netflix film" }
 ];
 
 const ANIM = { startDelay:350, runMs:7200, pauseMs:1150, base:0.3, peak:2.4, sigmaBefore:1.7, sigmaAfter:0.8 };
@@ -393,25 +390,12 @@ function showError(msg){
 const ROWS = DATA.map(d => ({ date: parseDate(d.week), value: parseNum(d.value) }));
 const N = ROWS.length;
 const EV = EVENTS.map(e => ({ ...e, idx: ROWS.findIndex(r => +r.date === +parseDate(e.week)) }));
-EV.forEach(e => { e.value = ROWS[e.idx].value; e.color = COLORS[e.cat]; e.textOn = TEXT_ON[e.cat]; e.ink = INK[e.cat]; });
+EV.forEach(e => { e.value = ROWS[e.idx].value; });
 const EV_BY_IDX = new Map(EV.map(e => [e.idx, e]));
 
 (function buildLegend(){
   const legend = document.getElementById("legend");
   legend.innerHTML = "";
-  CATEGORY_ORDER.forEach(cat => {
-    const item = document.createElement("div");
-    item.className = "legend-item";
-    const dot = document.createElement("span");
-    dot.className = "legend-square";
-    dot.style.background = COLORS[cat];
-    const label = document.createElement("span");
-    label.textContent = cat;
-    item.append(dot, label);
-    legend.appendChild(item);
-  });
-  const sep = document.createElement("div");
-  sep.className = "legend-sep anim-sep";
   const group = document.createElement("div");
   group.className = "selector-group anim-ctl";
   const btn = document.createElement("button");
@@ -422,7 +406,7 @@ const EV_BY_IDX = new Map(EV.map(e => [e.idx, e]));
     else replayAnim();
   });
   group.appendChild(btn);
-  legend.append(sep, group);
+  legend.append(group);
 })();
 
 const ANIM_ICONS = {
@@ -431,11 +415,10 @@ const ANIM_ICONS = {
 };
 let animBtnAllowed = true;
 function setAnimBtn(mode){
-  const btn = document.querySelector(".anim-btn"), sep = document.querySelector(".anim-sep");
+  const btn = document.querySelector(".anim-btn");
   const group = document.querySelector(".anim-ctl");
   const show = animBtnAllowed && (mode === "skip" || mode === "replay");
   group.style.display = show ? "" : "none";
-  sep.style.display = show ? "" : "none";
   if (!show) return;
   btn.dataset.mode = mode;
   const label = mode === "skip" ? "Skip" : "Replay";

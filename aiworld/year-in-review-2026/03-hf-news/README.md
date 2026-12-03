@@ -97,6 +97,10 @@ the animation and `?animation=0` are unchanged.
 20. Event texts never wrap. The list shrinks its font until it fits left of 9 Aug, and falls back
     to the short labels if it still does not fit.
 
+21. Franri's edits, 2026-12-03. Event 4, the DOJ probe, is removed. Events 1, 2 and 3 each
+    have their own colour: red, emerald and amber. Event 3 is now its own category, "Netflix
+    Film". The category legend is gone. The legend row keeps only the Skip and Replay button.
+
 ## Embed URL
 
 https://viz.aiworld.eu/aiworld/year-in-review-2026/03-hf-news/viz.html?controls=0
