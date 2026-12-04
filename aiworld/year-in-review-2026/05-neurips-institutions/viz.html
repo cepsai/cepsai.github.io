@@ -1,0 +1,285 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeurIPS papers by institution</title>
+<script>document.documentElement.setAttribute("data-controls", new URLSearchParams(location.search).get("controls") === "0" ? "0" : "1");</script>
+<script src="./d3.v5.min.js"></script>
+<script src="./d3plus-hierarchy.full.min.js"></script>
+<script src="./data.js"></script>
+<style>
+:root {
+    --fs-control:  clamp(9px, 1.4vw, 13px);
+    --fs-legend:   clamp(0.625rem, 1.1vw, 1.25rem);
+    --fs-meta:     clamp(10px, 1.6vw, 20px);
+    --breakpoint-compact: 500px;            /* MUST equal BREAKPOINT_COMPACT in JS */
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+
+.viz-grid {
+    display: grid;
+    /* footer row is one twentieth of the grid, the same as Day 4's 1fr 18fr 1fr, so source and logo match */
+    --footer-h: calc((100vh - clamp(8px, 2vh, 18px)) / 20);
+    grid-template-rows: minmax(0, 1fr) auto var(--footer-h);
+    grid-template-columns: 1fr 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+html[data-controls="1"] .viz-grid { grid-template-rows: minmax(0, 1fr) auto auto var(--footer-h); }
+html[data-controls="0"] #container5 { display: none; }
+
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; }
+#treemap { width: 100%; height: 100%; min-height: 0; min-width: 0; }
+
+/* control row: the fixed view, shown only when ?controls=0 is absent */
+#container5 { grid-row: 2; grid-column: 1 / span 2; display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: clamp(4px, 0.8vh, 8px) clamp(12px, 2.5vw, 32px); padding: clamp(2px, 0.5vh, 6px) 20px; min-height: 0; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 0; }
+html[data-controls="1"] #container2 { grid-row: 3; }
+#container3 { grid-row: 3; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; }
+#container4 { grid-row: 3; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; }
+html[data-controls="1"] #container3, html[data-controls="1"] #container4 { grid-row: 4; }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo { cursor: pointer; }
+
+.method { display: flex; align-items: center; gap: clamp(4px, 0.8vw, 8px); }
+.method-label { font-size: var(--fs-control); font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.selector-group { display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px);
+    padding: clamp(2px, 0.4vw, 4px); border-radius: 6px; border: 1px solid rgba(17,24,39,0.15); background: #f8fafc; }
+.selector-button { border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px);
+    border-radius: 6px; font-size: var(--fs-control); font-weight: 600; color: #475569; cursor: default;
+    white-space: nowrap; font-family: inherit; }
+.selector-button.active { background: #2756d3; color: #fff; }
+
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(6px, 1vw, 14px);
+    padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; max-height: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); padding: 2px 6px;
+    cursor: pointer; transition: opacity 0.2s ease; white-space: nowrap; }
+.legend-square { flex-shrink: 0; }
+.legend-item.inactive { opacity: 0.35; }
+.legend-share { color: #475569; font-weight: 500; }
+
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: clamp(12px, 2vh, 20px); }
+
+/* Short iframe / "snapshot" embed: the chart alone fills the frame. */
+@media (max-height: 500px) {
+    .viz-grid, html[data-controls="1"] .viz-grid { grid-template-rows: 1fr; grid-template-columns: 1fr; padding-bottom: 0; }
+    #container1 { grid-row: 1; grid-column: 1; }
+    #container2, #container3, #container4, #container5 { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="./theme.css">
+</head><body>
+<div class="viz-grid">
+  <div id="container1"><div id="treemap"></div></div>
+  <div id="container5">
+    <div class="method"><span class="method-label">Venue</span>
+      <div class="selector-group"><span class="selector-button active" id="venueLabel"></span></div></div>
+    <div class="selector-group" id="yearFilter" role="group" aria-label="NeurIPS year"></div>
+    <div class="selector-group" id="topFilter" role="group" aria-label="Number of institutions shown"></div>
+  </div>
+  <div id="container2"><div class="legend" id="legend"></div></div>
+  <div id="container3"><div class="source-text" id="sourceText">Source: <a id="sourceLink" target="_blank" rel="noopener"></a></div></div>
+  <div id="container4"><a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="./logo-transparent.svg" class="logo" alt="AI World logo"></a></div>
+</div>
+<script>
+(function () {
+  // ---- CONFIG ----
+  // Frozen Day 5 view: NeurIPS 2026, country by headquarters, all venues, top 100.
+  // data.js holds only the rows this view needs (scripts/trim_data.py), so the other options are gone.
+  const BREAKPOINT_COMPACT = 500;                     // px; MUST equal --breakpoint-compact
+  const YEARS = [2026];
+  const DEFAULT_YEAR = 2026;
+  const TOP_OPTIONS = [
+    { value: "100", label: "100", title: "Show the top 100 institutions" }
+  ];
+  // Country by headquarters only. The Headquarters / Author declared switch is gone (Emil: it was a cross-check).
+  const DEFAULTS = { top: "100", geo: "hq", venue: "all" };
+  // region colours and labels of the 2025 page; Unknown is new (the 2025 page left it out)
+  const REGION_ORDER = ["China", "Rest of the world", "US", "Europe", "Unknown"];
+  const COLORS = { "China":"#126782", "Rest of the world":"#D81159", "US":"#FFBC42", "Europe":"#43DF58", "Unknown":"#e5e7eb" };
+  const sourceHref = year => "https://openreview.net/group?id=NeurIPS.cc/" + year;
+  const VENUES = ["main poster","datasets poster","main spotlight","main oral","position accepted","datasets spotlight","datasets oral","position oral","position spotlight","main accepted"];
+  const VENUE_ENTRIES = [
+    { id: "all", label: "All", includes: () => true }
+  ];
+  const VENUE_PAPERS = {"2026":[7492,923,291,112,121,32,15,5,11,1]};            // {year: [papers per venue]}
+  // DATA[geo]: one tile per institution, venues already summed: v = [[0, fractional papers, papers with an author there]].
+  // i: the tile's index in the original 2026 list, so tile ids match the original page.
+  // o: 1 rows bundle each region's institutions outside its top 100. They only feed the legend shares;
+  // the top-100 view never draws them.
+  const DATA = window.NEURIPS_DATA;
+
+  // ---- STATE ----
+  const state = { year: DEFAULT_YEAR, top: DEFAULTS.top, geo: DEFAULTS.geo, venue: DEFAULTS.venue };
+  const activeRegions = new Set(REGION_ORDER);
+  let treemap = null;
+  let dataReady = false;
+  let resizeTimer;
+
+  const fmtPapers = v => Number.isInteger(v) ? v.toLocaleString("en") : v >= 100 ? Math.round(v).toLocaleString("en") : v.toFixed(1);
+  const fmtShare = v => v > 0 && v < 0.0005 ? "under 0.1%" : (100 * v).toFixed(v < 0.1 ? 1 : 0) + "%";
+
+  // ---- VENUES ----
+  const venueEntry = id => VENUE_ENTRIES.find(e => e.id === id);
+  const venueSources = id => VENUES.map((v, i) => venueEntry(id).includes(v) ? i : -1).filter(i => i >= 0);
+  const venueLabel = id => venueEntry(id).label;
+  const venuePapers = id => venueSources(id).reduce((sum, i) => sum + VENUE_PAPERS[state.year][i], 0);
+  function updateVenueState() {
+    document.getElementById("venueLabel").textContent = venueLabel(state.venue) + " (" + venuePapers(state.venue).toLocaleString("en") + ")";
+  }
+
+  // ---- SEGMENTED SWITCHES (one fixed option each) ----
+  function buildFilter(containerId, options, key) {
+    const container = document.getElementById(containerId);
+    container.innerHTML = "";
+    options.forEach(o => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "selector-button";
+      button.textContent = o.label;
+      button.dataset.value = o.value;
+      button.title = o.title;
+      button.setAttribute("aria-label", o.title);
+      const isActive = String(state[key]) === String(o.value);
+      button.classList.toggle("active", isActive);
+      button.setAttribute("aria-pressed", isActive ? "true" : "false");
+      container.appendChild(button);
+    });
+  }
+
+  // ---- LEGEND (click to switch a region on or off) ----
+  function buildLegend() {
+    const legend = document.getElementById("legend");
+    legend.innerHTML = "";
+    REGION_ORDER.forEach(region => {
+      const item = document.createElement("div");
+      item.className = "legend-item active";
+      item.dataset.group = region;
+      item.setAttribute("role", "button");
+      item.setAttribute("tabindex", "0");
+      item.innerHTML = '<div class="legend-square" style="background-color:' + COLORS[region] + '"></div><span>' + region +
+        '</span><span class="legend-share"></span>';
+      const toggle = () => {
+        if (activeRegions.has(region)) activeRegions.delete(region); else activeRegions.add(region);
+        updateVisualization();
+      };
+      item.addEventListener("click", toggle);
+      item.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+      legend.appendChild(item);
+    });
+  }
+  // Shares are of all papers of the year and venue, also when regions are switched off or only the top is shown.
+  function updateLegendState(rows) {
+    const total = venuePapers(state.venue);
+    const byRegion = {};
+    rows.forEach(d => { byRegion[d.region] = (byRegion[d.region] || 0) + d.frac; });
+    document.querySelectorAll(".legend-item").forEach(item => {
+      const region = item.dataset.group, value = byRegion[region] || 0, isActive = activeRegions.has(region);
+      item.style.display = value ? "" : "none";
+      item.classList.toggle("inactive", !isActive);
+      item.classList.toggle("active", isActive);
+      item.setAttribute("aria-pressed", isActive ? "true" : "false");
+      item.querySelector(".legend-share").textContent = total ? fmtShare(value / total) : "";
+      item.title = fmtPapers(value) + " of " + total.toLocaleString("en") + " papers, split among authors";
+    });
+  }
+
+  // ---- TREEMAP ----
+  // d3plus merges tiles too small to draw into one; its text fields then hold the values of all of them
+  const isMerged = d => Array.isArray(d.name);
+  function createTreemap() {
+    treemap = new d3plus.Treemap()
+      .select("#treemap")
+      .groupBy(["region", "id"])
+      .label(d => isMerged(d) ? "Smaller institutions" : d.label)
+      .sum("value")
+      .layoutPadding(2)
+      .legend(false)
+      .color(d => COLORS[d.region] || "#666666")
+      .shapeConfig({ rx: 0, ry: 0 })
+      .tooltipConfig({
+        title: d => isMerged(d) ? d.name.length.toLocaleString("en") + " smaller institutions"
+          : (d.rank ? "#" + d.rank + " " : "") + d.name,
+        tbody: [],                                    // no built-in "Share" row: it is the share of the tiles shown
+        body: d => {
+          const total = venuePapers(state.venue), merged = isMerged(d), lines = [];
+          if (merged) lines.push("Too small to draw one by one");
+          else if (d.other) lines.push("Institutions below the size limit, bundled" + (state.venue === "all" ? " (" + d.n_inst.toLocaleString("en") + ")" : ""));
+          else lines.push("<strong>" + (state.geo === "hq" ? "Headquarters" : "Author declared") + ":</strong> " + d.country);
+          lines.push("<strong>Region:</strong> " + [].concat(d.region).filter((r, i, a) => a.indexOf(r) === i).join(", "));
+          lines.push("<strong>Venue:</strong> " + venueLabel(state.venue));
+          // the count the tile is sized by, with its share of all papers of the venue; then the plain paper count
+          lines.push("<strong>Papers, fractional:</strong> " + fmtPapers(d.frac) + " · " + fmtShare(d.frac / total) + " of all papers");
+          lines.push("<strong>Papers with an author here:</strong> " + d.abs.toLocaleString("en") +
+            (merged || d.other ? " (summed over institutions)" : ""));   // summed: a paper can repeat
+          return lines.join("<br>");
+        }
+      });
+  }
+
+  // Tiles of the selected year, geography and venue; sized by the fractional count (value).
+  function prepareRows(sources) {
+    const inSources = new Set(sources);
+    return DATA[state.geo].map(d => {
+      let frac = 0, abs = 0;
+      d.v.forEach(v => { if (inSources.has(v[0])) { frac += v[1]; abs += v[2]; } });
+      return { id: "t" + d.i, name: d.n, label: d.m ? d.n + " (" + d.c + ")" : d.n, country: d.c, region: d.r,
+        other: d.o || 0, n_inst: d.k || 0, frac: frac, abs: abs, value: frac };
+    }).filter(d => d.value > 0);
+  }
+
+  function updateVisualization() {
+    const sources = venueSources(state.venue);
+    const rows = prepareRows(sources);
+    updateLegendState(rows);
+    updateVenueState();
+    // as on the 2025 page: the top limit applies to the regions that are switched on
+    let shown = rows.filter(d => activeRegions.has(d.region)).sort((a, b) => b.value - a.value || b.frac - a.frac);
+    shown.filter(d => !d.other).forEach((d, i) => { d.rank = i + 1; });
+    if (state.top !== "All") shown = shown.filter(d => d.rank && d.rank <= +state.top);
+    dataReady = shown.length > 0;
+    treemap.data(shown).render();
+  }
+
+  function setYear() {
+    const link = document.getElementById("sourceLink");
+    link.textContent = "NeurIPS " + state.year;
+    link.href = sourceHref(state.year);
+    updateVisualization();
+  }
+
+  function renderToContainerSize() {
+    if (!dataReady) return;
+    const rect = document.getElementById("treemap").getBoundingClientRect();
+    treemap.width(rect.width).height(rect.height).render();
+  }
+
+  function init() {
+    createTreemap();
+    buildFilter("yearFilter", YEARS.map(y => ({ value: y, label: String(y), title: "Show NeurIPS " + y })), "year");
+    buildFilter("topFilter", TOP_OPTIONS, "top");
+    buildLegend();
+    setYear();
+    renderToContainerSize();
+  }
+
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderToContainerSize, 120); });
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderToContainerSize, 120); })
+      .observe(document.getElementById("treemap"));
+  }
+
+  try {
+    init();
+  } catch (error) {
+    document.getElementById("treemap").innerHTML = "<div class='error-message'>The chart could not be drawn: " + error.message + "</div>";
+  }
+})();
+</script></body></html>

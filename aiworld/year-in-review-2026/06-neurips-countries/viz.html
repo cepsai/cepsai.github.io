@@ -1,0 +1,375 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeurIPS papers by country, 2021–2026</title>
+<script src="./d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-meta:     clamp(10px, 1.6vw, 20px);
+    --breakpoint-compact: 500px;            /* MUST equal BREAKPOINT_COMPACT in JS */
+}
+
+html, body {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    overflow: hidden;
+    height: 100vh;
+}
+
+.viz-grid {
+    display: grid;
+    grid-template-rows: 16fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+
+#container1 { grid-column: 1 / -1; min-height: 0; }
+#container2 { grid-column: 1 / -1; }
+
+#container3 {
+    grid-row: 3;
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 20px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+#container4 {
+    grid-row: 3;
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 20px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+#container4 a {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    cursor: default;
+}
+
+#viz {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+}
+
+.source-text {
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.logo {
+    height: 100%;
+    width: auto;
+    max-height: 100%;
+    max-width: 100%;
+    pointer-events: auto;
+    object-fit: contain;
+}
+
+a .logo,
+.logo a {
+    cursor: pointer;
+}
+
+#tooltip {
+    position: fixed;
+    pointer-events: none;
+    display: none;
+    line-height: 1.45;
+    max-width: 260px;
+    z-index: 1100;
+}
+
+@media (max-height: 500px) {
+    .viz-grid {
+        grid-template-rows: 1fr !important;
+        grid-template-columns: 1fr !important;
+        padding-bottom: 0;
+    }
+
+    #container1 {
+        grid-row: 1 !important;
+        grid-column: 1 !important;
+    }
+
+    #container2,
+    #container3,
+    #container4,
+    #container5 {
+        display: none !important;
+    }
+
+    .source-text,
+    .logo {
+        display: none !important;
+    }
+}
+</style>
+<link rel="stylesheet" href="./theme.css">
+<style>
+#viz svg { display: block; }
+#tooltip .tt-title { font-weight: var(--fw-title); }
+#tooltip .tt-row { display: flex; justify-content: space-between; gap: 14px; font-weight: var(--fw-emphasis); }
+.axis text { font-weight: 600; fill: #475569; }
+.axis-title { font-weight: 700; fill: #475569; }
+.error-box { position: fixed; left: 10px; bottom: 10px; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
+  padding: 6px 8px; font-size: 12px; border-radius: 4px; }
+</style></head><body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container"><div id="viz"></div></div>
+  <div id="container2" class="container legend-container"><div class="legend" id="legend"></div></div>
+  <div id="container3" class="container source-container"><div class="source-text" id="source-text"></div></div>
+  <div id="container4" class="container logo-container"><a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="./logo-transparent.svg" class="logo" alt="AI World logo"></a></div>
+</div>
+<div id="tooltip"></div>
+<script src="./data.js"></script>
+<script>
+// ---- CONFIG: declare everything; nothing implicit ----
+const SHOW_CONTAINER_2 = 0, SHOW_CONTAINER_3 = 1, SHOW_CONTAINER_4 = 1, SHOW_CONTAINER_5 = 0;   // lines are labelled directly: no legend
+const SHOW_TOOLTIP = 1;
+const BREAKPOINT_COMPACT = 500;                       // px; MUST equal --breakpoint-compact
+const EU27 = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" ");
+const EUROPE = EU27.concat("IS LI NO CH GB".split(" "));       // EU27 + EFTA + UK, as in the treemap
+const SERIES_ORDER = ["US", "China", "Europe"];
+const SERIES = {
+  US:     { label: "United States", short: "US",    codes: ["US"] },
+  China:  { label: "China",         short: "China", codes: ["CN", "HK", "MO"] },         // incl. Hong Kong and Macao
+  Europe: { label: "Europe",        short: "Europe", codes: EUROPE },
+};
+const COLORS = { US: "#FFBC42", China: "#126782", Europe: "#43DF58" };
+const BAR_COLOR = "#e5e7eb", BAR_LABEL_COLOR = "#6b7280", GRID_COLOR = "#DBDBDB";
+const Y_AXIS_TITLE = "Share", Y2_AXIS_TITLE = "All papers";
+const Y_TICK_STEP = 0.1;                               // left axis: one gridline per 10 points
+const SOURCE_NAME = "NeurIPS", SOURCE_HREF = "https://neurips.cc/";
+const PAPERS = {"2021":2334,"2022":2838,"2023":3540,"2024":4494,"2025":5823,"2026":9003};                           // year -> accepted papers
+// KNOWN and DATA come from ./data.js. KNOWN is the share denominator, the sum over all 93 countries.
+
+const PARAMS = new URLSearchParams(location.search);
+const CONTROLS_ON = PARAMS.get("controls") !== "0";   // same param as the other days; this chart has no controls to hide
+document.documentElement.setAttribute("data-controls", CONTROLS_ON ? "1" : "0");
+
+const parseNum = v => { const n = +String(v).replace(/,/g, ""); return Number.isFinite(n) ? n : 0; };
+const fmtShare = d3.format(".1%"), fmtAxisShare = d3.format(".0%"), fmtInt = d3.format(",");
+const YEARS = Object.keys(PAPERS).map(Number).sort(d3.ascending);
+const yearLabel = (y, i) => i === 0 ? String(y) : "’" + String(y).slice(2);
+
+document.getElementById("source-text").innerHTML =
+  'Source: <a href="' + SOURCE_HREF + '" target="_blank" rel="noopener">' + SOURCE_NAME + '</a>';
+// Show only the footer rows whose flag is on, then recompute grid rows.
+(function applyContainerVisibility(){
+  const grid = document.querySelector(".viz-grid"), c = n => document.getElementById("container"+n);
+  const c2=c(2), c3=c(3), c4=c(4), c5=c(5);
+  if (c2 && !SHOW_CONTAINER_2) c2.style.display="none";
+  if (c3 && !SHOW_CONTAINER_3) c3.style.display="none";
+  if (c4 && !SHOW_CONTAINER_4) c4.style.display="none";
+  if (c5 && !SHOW_CONTAINER_5) c5.style.display="none";
+  const rowCtrl=SHOW_CONTAINER_5, rowLegend=SHOW_CONTAINER_2, rowFooter=SHOW_CONTAINER_3||SHOW_CONTAINER_4;
+  const rows=[]; let r=1;
+  rows.push((20-(rowCtrl?1:0)-(rowLegend?1:0)-(rowFooter?1:0))+"fr");   // chart absorbs freed rows
+  if (rowCtrl)   { rows.push("1fr"); r++; if (c5) c5.style.gridRow=r; }
+  if (rowLegend) { rows.push("1fr"); r++; if (c2) c2.style.gridRow=r; }
+  if (rowFooter) { rows.push("1fr"); r++;
+    if (SHOW_CONTAINER_3 && c3) c3.style.gridRow=r;
+    if (SHOW_CONTAINER_4 && c4) c4.style.gridRow=r;
+    if (SHOW_CONTAINER_3 && !SHOW_CONTAINER_4 && c3) c3.style.gridColumn="1 / span 2";
+    if (!SHOW_CONTAINER_3 && SHOW_CONTAINER_4 && c4) c4.style.gridColumn="1 / span 2";
+  }
+  grid.style.gridTemplateRows = rows.join(" ");
+  c(1).style.gridRow = "1";
+})();
+
+// ---- aggregate once: share of each series per year ----
+const knownByYear = new Map(YEARS.map(year => [year, KNOWN[year]]));   // precomputed over all countries, see data.js
+const series = SERIES_ORDER.map(key => {
+  const codes = new Set(SERIES[key].codes);
+  const papers = d3.rollup(DATA.filter(d => codes.has(d.code)), v => d3.sum(v, d => parseNum(d.papers)), d => +d.year);
+  return { key, ...SERIES[key], color: COLORS[key],
+           values: YEARS.map(year => ({ year, share: (papers.get(year) || 0) / knownByYear.get(year) })) };
+});
+
+const tooltip = d3.select("#tooltip");
+const vizContainer = document.getElementById("viz");
+let firstRender = true;
+
+function niceStep(raw) {                               // next step of 1, 2, 2.5, 5 x 10^k at or above raw
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 2.5, 5, 10].find(m => m * pow >= raw) * pow;
+}
+
+function render(){
+  d3.select("#viz").selectAll("*").remove();          // full clear, no partial updates
+  const rect = vizContainer.getBoundingClientRect();   // measure container each render
+  const width = rect.width, height = rect.height;
+  if (width < 80 || height < 80) return;
+  const compact = window.matchMedia(`(max-height:${BREAKPOINT_COMPACT}px)`).matches;
+  const narrow = width < 620;
+  const fs = Math.max(10, Math.min(16, width / 55, height / 24));          // tick font size
+  const labelFs = fs * (narrow ? 1.05 : 1.2);
+
+  const svg = d3.select("#viz").append("svg").attr("width", width).attr("height", height);
+  const textWidth = (text, size, weight) => {
+    const node = svg.append("text").style("font-size", size + "px").style("font-weight", weight).text(text);
+    const w = node.node().getComputedTextLength(); node.remove(); return w;
+  };
+
+  // scales: both axes share the gridlines, so the right axis gets the same number of steps as the left
+  const yMax = Math.ceil((d3.max(series, s => d3.max(s.values, v => v.share)) + 0.02) / Y_TICK_STEP) * Y_TICK_STEP;
+  const nSteps = Math.round(yMax / Y_TICK_STEP);
+  const y2Step = niceStep(d3.max(YEARS, yr => PAPERS[yr]) / nSteps);
+  const yTicks = d3.range(0, nSteps + 1).map(i => i * Y_TICK_STEP), y2Ticks = d3.range(0, nSteps + 1).map(i => i * y2Step);
+
+  const endLabel = s => (narrow ? s.short : s.label) + " " + fmtShare(s.values[s.values.length - 1].share);
+  const endLabelWidth = d3.max(series, s => textWidth(endLabel(s), labelFs, 700));
+  const y2TickWidth = textWidth(fmtInt(y2Step * nSteps), fs, 600);
+  const margin = {
+    top: fs * 2.6,
+    right: y2TickWidth + fs * 1.6 + endLabelWidth + fs * 0.8,
+    bottom: fs * 2.6,
+    left: textWidth(fmtAxisShare(yMax), fs, 600) + fs * 1.4,
+  };
+  const innerWidth = width - margin.left - margin.right, innerHeight = height - margin.top - margin.bottom;
+  if (innerWidth < 60 || innerHeight < 40) return;
+
+  const x = d3.scaleBand().domain(YEARS).range([0, innerWidth]).paddingInner(0.5).paddingOuter(0.25);
+  const xMid = yr => x(yr) + x.bandwidth() / 2;
+  const y = d3.scaleLinear().domain([0, yMax]).range([innerHeight, 0]);
+  const y2 = d3.scaleLinear().domain([0, y2Step * nSteps]).range([innerHeight, 0]);
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  // gridlines: horizontal per share step, vertical per year
+  g.append("g").attr("class", "grid")
+    .call(d3.axisLeft(y).tickValues(yTicks).tickSize(-innerWidth).tickFormat(""))
+    .call(sel => sel.select(".domain").remove())
+    .selectAll("line").attr("stroke", GRID_COLOR);
+  g.append("g").selectAll("line").data(YEARS).join("line")
+    .attr("x1", xMid).attr("x2", xMid).attr("y1", 0).attr("y2", innerHeight).attr("stroke", GRID_COLOR);
+
+  // bars: all accepted papers (right axis)
+  const bars = g.append("g").selectAll("rect").data(YEARS).join("rect")
+    .attr("x", yr => x(yr)).attr("width", x.bandwidth()).attr("fill", BAR_COLOR).attr("fill-opacity", 0.85)
+    .attr("y", yr => y2(PAPERS[yr])).attr("height", yr => innerHeight - y2(PAPERS[yr]));
+  const barFs = fs * 0.9;
+  const showBarLabels = d3.max(YEARS, yr => textWidth(fmtInt(PAPERS[yr]), barFs, 500)) <= x.bandwidth() * 1.5;
+  const barLabels = g.append("g").selectAll("text").data(showBarLabels ? YEARS : []).join("text")
+    .attr("x", xMid).attr("y", innerHeight - barFs * 0.7).attr("text-anchor", "middle")
+    .style("font-size", barFs + "px").style("font-weight", 500).attr("fill", BAR_LABEL_COLOR)
+    .text(yr => fmtInt(PAPERS[yr]));
+
+  // axes
+  g.append("g").attr("class", "axis")
+    .call(d3.axisLeft(y).tickValues(yTicks).tickFormat(fmtAxisShare).tickSize(0).tickPadding(fs * 0.6))
+    .call(sel => sel.select(".domain").remove()).selectAll("text").style("font-size", fs + "px");
+  g.append("g").attr("class", "axis").attr("transform", `translate(${innerWidth},0)`)
+    .call(d3.axisRight(y2).tickValues(y2Ticks).tickFormat(fmtInt).tickSize(0).tickPadding(fs * 0.6))
+    .call(sel => sel.select(".domain").remove()).selectAll("text").style("font-size", fs + "px");
+  g.append("g").attr("transform", `translate(0,${innerHeight})`).selectAll("text").data(YEARS).join("text")
+    .attr("x", xMid).attr("y", fs * 1.9).attr("text-anchor", "middle")
+    .style("font-size", fs * 1.15 + "px").style("font-weight", 700).attr("fill", "#0f172a")
+    .text((yr, i) => yearLabel(yr, i));
+  g.append("text").attr("class", "axis-title").attr("x", -fs * 0.6).attr("y", -fs * 1.3).attr("text-anchor", "end")
+    .style("font-size", fs + "px").text(Y_AXIS_TITLE);
+  g.append("text").attr("class", "axis-title").attr("x", innerWidth + fs * 0.6).attr("y", -fs * 1.3)
+    .style("font-size", fs + "px").text(Y2_AXIS_TITLE);
+
+  // lines, dots and direct labels
+  const line = d3.line().x(d => xMid(d.year)).y(d => y(d.share));
+  const strokeWidth = Math.max(2, fs * 0.22), radius = Math.max(3, fs * 0.38);
+  const lineLayer = g.append("g"), paths = [], dotSets = [];
+  series.forEach(s => {
+    paths.push(lineLayer.append("path").datum(s.values).attr("d", line).attr("fill", "none")
+      .attr("stroke", s.color).attr("stroke-width", strokeWidth).attr("stroke-linejoin", "round").attr("stroke-linecap", "round"));
+    dotSets.push(lineLayer.append("g").selectAll("circle").data(s.values.map(v => ({ ...v, key: s.key }))).join("circle")
+      .attr("cx", d => xMid(d.year)).attr("cy", d => y(d.share)).attr("r", radius).attr("fill", s.color));
+  });
+
+  // end labels right of the right axis, pushed apart where two lines end close together
+  const gap = labelFs * 1.25;
+  const ends = series.map(s => ({ s, y: y(s.values[s.values.length - 1].share) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < gap) {
+    const mid = (ends[i].y + ends[i - 1].y) / 2;
+    ends[i - 1].y = mid - gap / 2; ends[i].y = mid + gap / 2;
+  }
+  for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + gap);
+  const labels = g.append("g").selectAll("text").data(ends).join("text")
+    .attr("x", innerWidth + y2TickWidth + fs * 1.6).attr("y", d => d.y).attr("dy", "0.35em")
+    .style("font-size", labelFs + "px").style("font-weight", 700).attr("fill", d => d.s.color)
+    .text(d => endLabel(d.s));
+
+  // hover: one column per year
+  if (SHOW_TOOLTIP) {
+    const guide = g.append("line").attr("y1", 0).attr("y2", innerHeight).attr("stroke", "#0f172a")
+      .attr("stroke-opacity", 0.35).style("display", "none").style("pointer-events", "none");
+    const step = x.step();
+    const show = (event, yr) => {
+      guide.style("display", null).attr("x1", xMid(yr)).attr("x2", xMid(yr));
+      dotSets.forEach(sel => sel.attr("r", d => d.year === yr ? radius * 1.5 : radius));
+      const rows = series.slice().sort((a, b) => d3.descending(a.values[YEARS.indexOf(yr)].share, b.values[YEARS.indexOf(yr)].share))
+        .map(s => `<div class="tt-row" style="color:${s.color}"><span>${s.label}</span><span>${fmtShare(s.values[YEARS.indexOf(yr)].share)}</span></div>`).join("");
+      tooltip.style("display", "block").html(
+        `<div class="tt-title">NeurIPS ${yr}</div><div>${fmtInt(PAPERS[yr])} accepted papers</div>${rows}`);
+      const box = tooltip.node().getBoundingClientRect();
+      const left = event.clientX + 14 + box.width > window.innerWidth ? event.clientX - 14 - box.width : event.clientX + 14;
+      tooltip.style("left", Math.max(4, left) + "px")
+        .style("top", Math.max(4, Math.min(event.clientY + 14, window.innerHeight - box.height - 4)) + "px");
+    };
+    const hide = () => { guide.style("display", "none"); dotSets.forEach(sel => sel.attr("r", radius)); tooltip.style("display", "none"); };
+    g.append("g").selectAll("rect").data(YEARS).join("rect")
+      .attr("x", yr => xMid(yr) - step / 2).attr("width", step).attr("y", 0).attr("height", innerHeight + margin.bottom)
+      .attr("fill", "transparent")
+      .on("mousemove", show).on("mouseleave", hide)
+      .on("touchstart", (event, yr) => show(event.touches[0], yr), { passive: true });
+  }
+
+  // entry animation, first render only
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (firstRender && !reducedMotion) {
+    bars.attr("y", innerHeight).attr("height", 0)
+      .transition().duration(850).ease(d3.easeCubicOut)
+      .attr("y", yr => y2(PAPERS[yr])).attr("height", yr => innerHeight - y2(PAPERS[yr]));
+    barLabels.attr("opacity", 0).transition().delay(500).duration(400).attr("opacity", 1);
+    paths.forEach(path => {
+      const length = path.node().getTotalLength();
+      path.attr("stroke-dasharray", `${length} ${length}`).attr("stroke-dashoffset", length)
+        .transition().duration(850).ease(d3.easeCubicOut).attr("stroke-dashoffset", 0)
+        .on("end", () => path.attr("stroke-dasharray", null));
+    });
+    dotSets.forEach(sel => sel.attr("opacity", 0).transition().delay((d, i) => 100 + i * 120).duration(300).attr("opacity", 1));
+    labels.attr("opacity", 0).transition().delay(850).duration(300).attr("opacity", 1);
+  }
+  firstRender = false;                                  // no animation on resize redraws
+}
+
+function safeRender(){
+  try { render(); }
+  catch (err) {
+    console.error(err);
+    if (!document.querySelector(".error-box"))
+      d3.select("body").append("div").attr("class", "error-box").text("The chart could not be drawn: " + err.message);
+  }
+}
+safeRender();
+
+let resizeTimer = null;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(safeRender, 220); });
+if (typeof ResizeObserver !== "undefined")
+  new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(safeRender, 220); }).observe(vizContainer);
+</script></body></html>
