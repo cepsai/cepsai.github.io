@@ -1,0 +1,335 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeurIPS papers by country, 2021–2026</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+  :root { --breakpoint-compact: 500px; }            /* MUST equal BREAKPOINT_COMPACT in JS */
+  html,body { margin:0; height:100vh; width:100vw; overflow:hidden; color:#0f172a;
+    font-family: system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,Helvetica,Arial,sans-serif; }
+  .viz-grid { display:grid; height:100vh; box-sizing:border-box; padding-bottom:clamp(8px,2vh,18px);
+    grid-template-rows:17fr 1fr 1fr; grid-template-columns:1fr 1fr; }
+  #container1 { grid-column:1 / -1; min-height:0; } #viz { width:100%; height:100%; }
+  #container2 { grid-column:1 / -1; }
+  #container3 { font-size:clamp(5px,1.6vw,16px); display:flex; align-items:center; justify-content:flex-start;
+    padding:0 20px; overflow:hidden; min-width:0; }
+  #container3 #source-text { font-weight:600; color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  #container3 #source-text a { color:#2756d3; text-decoration:underline; }
+  #container4 { display:flex; justify-content:flex-end; align-items:center; padding:0 20px; overflow:hidden; min-width:0; }
+  #container4 a { height:100%; display:flex; align-items:center; }
+  #container4 img { height:100%; width:auto; max-height:100%; max-width:100%; object-fit:contain; }
+  #tooltip { position:fixed; pointer-events:none; display:none; background:#fff; z-index:10;
+    border:1px solid #DBDBDB; padding:6px 8px; font-size:12px; border-radius:4px; line-height:1.45; max-width:260px; }
+  #tooltip .tt-title { font-weight:700; }
+  #tooltip .tt-row { display:flex; justify-content:space-between; gap:14px; font-weight:600; }
+  .axis text { font-weight:600; fill:#475569; }
+  .axis-title { font-weight:700; fill:#475569; }
+  .error-box { position:fixed; left:10px; bottom:10px; background:#fee2e2; color:#991b1b; border:1px solid #fca5a5;
+    padding:6px 8px; font-size:12px; border-radius:4px; }
+  @media (max-height:500px){
+    .viz-grid { grid-template-rows:1fr !important; grid-template-columns:1fr !important; padding-bottom:0; }
+    #container1 { grid-row:1 !important; grid-column:1 / -1 !important; }
+    #container2,#container3,#container4,#container5 { display:none !important; }
+  }
+</style></head><body>
+<div class="viz-grid">
+  <div id="container1"><div id="viz"></div></div>
+  <div id="container2"><div id="legend"></div></div>
+  <div id="container3"><span id="source-text"></span></div>
+  <div id="container4"><a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="https://aiworld.eu/logo-transparent.svg" alt="AI World"></a></div>
+</div>
+<div id="tooltip"></div>
+<script>
+// ---- CONFIG: declare everything; nothing implicit ----
+const SHOW_CONTAINER_2 = 0, SHOW_CONTAINER_3 = 1, SHOW_CONTAINER_4 = 1, SHOW_CONTAINER_5 = 0;   // lines are labelled directly: no legend
+const SHOW_TOOLTIP = 1;
+const BREAKPOINT_COMPACT = 500;                       // px; MUST equal --breakpoint-compact
+const EU27 = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(" ");
+const EUROPE = EU27.concat("IS LI NO CH GB".split(" "));       // EU27 + EFTA + UK, as in the treemap
+const SERIES_ORDER = ["US", "China", "Europe"];
+// two versions of the page: "eu27" (colours of the prototype) and "europe" (regions and colours of the treemap)
+const VARIANT = "europe";
+const VARIANTS = {
+  eu27:   { europe: { label: "All EU27 combined", short: "EU27", codes: EU27 },
+            colors: { US: "#4254d3", China: "#c9334f", Europe: "#d5652c" }, animation: "draw" },
+  europe: { europe: { label: "Europe", short: "Europe", codes: EUROPE },
+            colors: { US: "#FFBC42", China: "#126782", Europe: "#43DF58" }, animation: "race" },
+};
+const SERIES = {
+  US:     { label: "United States", short: "US",    codes: ["US"] },
+  China:  { label: "China",         short: "China", codes: ["CN", "HK", "MO"] },         // incl. Hong Kong and Macao
+  Europe: VARIANTS[VARIANT].europe,
+};
+const COLORS = VARIANTS[VARIANT].colors;
+// entry animation: "race" (lines advance year by year, bars grow as they arrive), "draw" (all at once) or "none";
+// ?animation=... in the URL overrides it
+const ANIMATION = new URLSearchParams(location.search).get("animation") || VARIANTS[VARIANT].animation;
+const RACE_LEAD_MS = 600, RACE_SEGMENT_MS = 880;      // first bar, then time per year (5 s in all)
+const RACE_DOT_MS = 350, RACE_LABEL_MS = 180;         // fade-in of a dot; how quickly labels follow their target
+const BAR_COLOR = "#e5e7eb", BAR_LABEL_COLOR = "#6b7280", GRID_COLOR = "#DBDBDB";
+const Y_AXIS_TITLE = "Share", Y2_AXIS_TITLE = "All papers";
+const Y_TICK_STEP = 0.1;                               // left axis: one gridline per 10 points
+const SOURCE_NAME = "NeurIPS", SOURCE_HREF = "https://neurips.cc/";
+const PAPERS = {"2021":2334,"2022":2838,"2023":3540,"2024":4494,"2025":5823,"2026":9003};                           // year -> accepted papers
+// one object per year x country: fractional papers with a known country
+const DATA = [{"year":2021,"code":"US","country":"United States","papers":1143.427},{"year":2021,"code":"CN","country":"China","papers":260.919},{"year":2021,"code":"GB","country":"United Kingdom","papers":127.772},{"year":2021,"code":"CA","country":"Canada","papers":83.253},{"year":2021,"code":"DE","country":"Germany","papers":79.426},{"year":2021,"code":"FR","country":"France","papers":71.086},{"year":2021,"code":"KR","country":"South Korea","papers":68.051},{"year":2021,"code":"CH","country":"Switzerland","papers":66.6},{"year":2021,"code":"IL","country":"Israel","papers":46.035},{"year":2021,"code":"SG","country":"Singapore","papers":45.824},{"year":2021,"code":"AU","country":"Australia","papers":30.708},{"year":2021,"code":"HK","country":"Hong Kong, China","papers":29.379},{"year":2021,"code":"JP","country":"Japan","papers":28.451},{"year":2021,"code":"NL","country":"Netherlands","papers":21.012},{"year":2021,"code":"IN","country":"India","papers":20.157},{"year":2021,"code":"IT","country":"Italy","papers":14.451},{"year":2021,"code":"AT","country":"Austria","papers":12.933},{"year":2021,"code":"RU","country":"Russia","papers":11.265},{"year":2021,"code":"SE","country":"Sweden","papers":8.126},{"year":2021,"code":"SA","country":"Saudi Arabia","papers":8.073},{"year":2021,"code":"FI","country":"Finland","papers":7.143},{"year":2021,"code":"DK","country":"Denmark","papers":6.233},{"year":2021,"code":"TW","country":"Taiwan","papers":4.674},{"year":2021,"code":"BE","country":"Belgium","papers":4.45},{"year":2021,"code":"PL","country":"Poland","papers":3.917},{"year":2021,"code":"AE","country":"United Arab Emirates","papers":3.2},{"year":2021,"code":"ES","country":"Spain","papers":2.942},{"year":2021,"code":"CL","country":"Chile","papers":2.433},{"year":2021,"code":"VN","country":"Vietnam","papers":1.452},{"year":2021,"code":"HU","country":"Hungary","papers":1.333},{"year":2021,"code":"IR","country":"Iran","papers":1.2},{"year":2021,"code":"NO","country":"Norway","papers":1.172},{"year":2021,"code":"GR","country":"Greece","papers":1.083},{"year":2021,"code":"BR","country":"Brazil","papers":1.028},{"year":2021,"code":"TH","country":"Thailand","papers":1.0},{"year":2021,"code":"TR","country":"Türkiye","papers":0.925},{"year":2021,"code":"RO","country":"Romania","papers":0.917},{"year":2021,"code":"HR","country":"Croatia","papers":0.667},{"year":2021,"code":"IE","country":"Ireland","papers":0.667},{"year":2021,"code":"CZ","country":"Czechia","papers":0.583},{"year":2021,"code":"MY","country":"Malaysia","papers":0.333},{"year":2021,"code":"RS","country":"Serbia","papers":0.333},{"year":2021,"code":"MO","country":"Macao, China","papers":0.31},{"year":2021,"code":"PK","country":"Pakistan","papers":0.25},{"year":2021,"code":"ZA","country":"South Africa","papers":0.167},{"year":2021,"code":"PT","country":"Portugal","papers":0.143},{"year":2021,"code":"MX","country":"Mexico","papers":0.125},{"year":2022,"code":"US","country":"United States","papers":1234.47},{"year":2022,"code":"CN","country":"China","papers":483.713},{"year":2022,"code":"GB","country":"United Kingdom","papers":117.661},{"year":2022,"code":"CA","country":"Canada","papers":103.9},{"year":2022,"code":"DE","country":"Germany","papers":84.345},{"year":2022,"code":"FR","country":"France","papers":77.058},{"year":2022,"code":"KR","country":"South Korea","papers":75.731},{"year":2022,"code":"CH","country":"Switzerland","papers":73.066},{"year":2022,"code":"HK","country":"Hong Kong, China","papers":56.81},{"year":2022,"code":"AU","country":"Australia","papers":54.133},{"year":2022,"code":"SG","country":"Singapore","papers":53.741},{"year":2022,"code":"IL","country":"Israel","papers":38.777},{"year":2022,"code":"JP","country":"Japan","papers":38.602},{"year":2022,"code":"IN","country":"India","papers":23.197},{"year":2022,"code":"IT","country":"Italy","papers":21.258},{"year":2022,"code":"RU","country":"Russia","papers":21.187},{"year":2022,"code":"NL","country":"Netherlands","papers":18.6},{"year":2022,"code":"SE","country":"Sweden","papers":10.581},{"year":2022,"code":"DK","country":"Denmark","papers":10.41},{"year":2022,"code":"SA","country":"Saudi Arabia","papers":9.859},{"year":2022,"code":"BE","country":"Belgium","papers":8.346},{"year":2022,"code":"AT","country":"Austria","papers":7.497},{"year":2022,"code":"TW","country":"Taiwan","papers":6.852},{"year":2022,"code":"AE","country":"United Arab Emirates","papers":6.061},{"year":2022,"code":"FI","country":"Finland","papers":5.555},{"year":2022,"code":"PL","country":"Poland","papers":4.567},{"year":2022,"code":"ES","country":"Spain","papers":4.054},{"year":2022,"code":"NO","country":"Norway","papers":2.89},{"year":2022,"code":"GR","country":"Greece","papers":2.75},{"year":2022,"code":"VN","country":"Vietnam","papers":2.389},{"year":2022,"code":"IR","country":"Iran","papers":2.167},{"year":2022,"code":"TR","country":"Türkiye","papers":2.133},{"year":2022,"code":"NZ","country":"New Zealand","papers":2.083},{"year":2022,"code":"CZ","country":"Czechia","papers":1.65},{"year":2022,"code":"MO","country":"Macao, China","papers":1.617},{"year":2022,"code":"BR","country":"Brazil","papers":1.5},{"year":2022,"code":"RO","country":"Romania","papers":1.4},{"year":2022,"code":"ZA","country":"South Africa","papers":1.333},{"year":2022,"code":"LU","country":"Luxembourg","papers":1.248},{"year":2022,"code":"AR","country":"Argentina","papers":1.0},{"year":2022,"code":"PT","country":"Portugal","papers":0.925},{"year":2022,"code":"CL","country":"Chile","papers":0.5},{"year":2022,"code":"MY","country":"Malaysia","papers":0.5},{"year":2022,"code":"PK","country":"Pakistan","papers":0.25},{"year":2022,"code":"UG","country":"Uganda","papers":0.167},{"year":2022,"code":"CO","country":"Colombia","papers":0.123},{"year":2023,"code":"US","country":"United States","papers":1528.107},{"year":2023,"code":"CN","country":"China","papers":636.732},{"year":2023,"code":"GB","country":"United Kingdom","papers":149.658},{"year":2023,"code":"KR","country":"South Korea","papers":123.136},{"year":2023,"code":"DE","country":"Germany","papers":114.705},{"year":2023,"code":"CA","country":"Canada","papers":112.183},{"year":2023,"code":"CH","country":"Switzerland","papers":97.797},{"year":2023,"code":"SG","country":"Singapore","papers":87.522},{"year":2023,"code":"HK","country":"Hong Kong, China","papers":85.179},{"year":2023,"code":"FR","country":"France","papers":66.105},{"year":2023,"code":"AU","country":"Australia","papers":60.075},{"year":2023,"code":"IL","country":"Israel","papers":46.363},{"year":2023,"code":"JP","country":"Japan","papers":46.144},{"year":2023,"code":"NL","country":"Netherlands","papers":30.567},{"year":2023,"code":"IT","country":"Italy","papers":23.941},{"year":2023,"code":"RU","country":"Russia","papers":16.463},{"year":2023,"code":"IN","country":"India","papers":16.235},{"year":2023,"code":"AT","country":"Austria","papers":14.964},{"year":2023,"code":"SE","country":"Sweden","papers":13.146},{"year":2023,"code":"DK","country":"Denmark","papers":12.42},{"year":2023,"code":"AE","country":"United Arab Emirates","papers":12.006},{"year":2023,"code":"FI","country":"Finland","papers":9.007},{"year":2023,"code":"SA","country":"Saudi Arabia","papers":8.482},{"year":2023,"code":"BE","country":"Belgium","papers":7.838},{"year":2023,"code":"TW","country":"Taiwan","papers":6.872},{"year":2023,"code":"ES","country":"Spain","papers":4.997},{"year":2023,"code":"PL","country":"Poland","papers":4.747},{"year":2023,"code":"CZ","country":"Czechia","papers":3.355},{"year":2023,"code":"GR","country":"Greece","papers":3.239},{"year":2023,"code":"VN","country":"Vietnam","papers":3.117},{"year":2023,"code":"BR","country":"Brazil","papers":2.966},{"year":2023,"code":"ZA","country":"South Africa","papers":2.924},{"year":2023,"code":"TR","country":"Türkiye","papers":2.0},{"year":2023,"code":"NO","country":"Norway","papers":1.41},{"year":2023,"code":"NZ","country":"New Zealand","papers":1.4},{"year":2023,"code":"BG","country":"Bulgaria","papers":1.341},{"year":2023,"code":"CL","country":"Chile","papers":1.3},{"year":2023,"code":"MO","country":"Macao, China","papers":1.281},{"year":2023,"code":"CY","country":"Cyprus","papers":1.2},{"year":2023,"code":"LU","country":"Luxembourg","papers":0.786},{"year":2023,"code":"IR","country":"Iran","papers":0.622},{"year":2023,"code":"NP","country":"Nepal","papers":0.5},{"year":2023,"code":"QA","country":"Qatar","papers":0.5},{"year":2023,"code":"SI","country":"Slovenia","papers":0.458},{"year":2023,"code":"RS","country":"Serbia","papers":0.25},{"year":2023,"code":"SK","country":"Slovakia","papers":0.25},{"year":2023,"code":"ET","country":"Ethiopia","papers":0.2},{"year":2023,"code":"PT","country":"Portugal","papers":0.2},{"year":2023,"code":"AR","country":"Argentina","papers":0.062},{"year":2023,"code":"HU","country":"Hungary","papers":0.056},{"year":2023,"code":"IE","country":"Ireland","papers":0.025},{"year":2023,"code":"CO","country":"Colombia","papers":0.021},{"year":2024,"code":"US","country":"United States","papers":1657.5},{"year":2024,"code":"CN","country":"China","papers":1151.183},{"year":2024,"code":"GB","country":"United Kingdom","papers":181.151},{"year":2024,"code":"DE","country":"Germany","papers":153.189},{"year":2024,"code":"KR","country":"South Korea","papers":147.69},{"year":2024,"code":"HK","country":"Hong Kong, China","papers":126.159},{"year":2024,"code":"CA","country":"Canada","papers":121.933},{"year":2024,"code":"SG","country":"Singapore","papers":119.129},{"year":2024,"code":"CH","country":"Switzerland","papers":92.186},{"year":2024,"code":"FR","country":"France","papers":82.084},{"year":2024,"code":"AU","country":"Australia","papers":56.143},{"year":2024,"code":"JP","country":"Japan","papers":55.691},{"year":2024,"code":"IL","country":"Israel","papers":46.12},{"year":2024,"code":"IT","country":"Italy","papers":39.628},{"year":2024,"code":"RU","country":"Russia","papers":26.188},{"year":2024,"code":"NL","country":"Netherlands","papers":24.705},{"year":2024,"code":"IN","country":"India","papers":19.271},{"year":2024,"code":"DK","country":"Denmark","papers":19.246},{"year":2024,"code":"TW","country":"Taiwan","papers":17.15},{"year":2024,"code":"AT","country":"Austria","papers":16.806},{"year":2024,"code":"SE","country":"Sweden","papers":13.495},{"year":2024,"code":"SA","country":"Saudi Arabia","papers":12.109},{"year":2024,"code":"AE","country":"United Arab Emirates","papers":11.986},{"year":2024,"code":"FI","country":"Finland","papers":11.964},{"year":2024,"code":"BE","country":"Belgium","papers":9.835},{"year":2024,"code":"ES","country":"Spain","papers":9.818},{"year":2024,"code":"PL","country":"Poland","papers":5.36},{"year":2024,"code":"GR","country":"Greece","papers":5.242},{"year":2024,"code":"CZ","country":"Czechia","papers":5.237},{"year":2024,"code":"NO","country":"Norway","papers":4.76},{"year":2024,"code":"LU","country":"Luxembourg","papers":4.523},{"year":2024,"code":"TR","country":"Türkiye","papers":4.15},{"year":2024,"code":"MO","country":"Macao, China","papers":4.074},{"year":2024,"code":"BR","country":"Brazil","papers":3.614},{"year":2024,"code":"VN","country":"Vietnam","papers":3.483},{"year":2024,"code":"IR","country":"Iran","papers":2.842},{"year":2024,"code":"PT","country":"Portugal","papers":2.694},{"year":2024,"code":"ZA","country":"South Africa","papers":2.612},{"year":2024,"code":"BG","country":"Bulgaria","papers":2.474},{"year":2024,"code":"NZ","country":"New Zealand","papers":2.2},{"year":2024,"code":"CL","country":"Chile","papers":2.106},{"year":2024,"code":"SI","country":"Slovenia","papers":1.0},{"year":2024,"code":"TH","country":"Thailand","papers":1.0},{"year":2024,"code":"IE","country":"Ireland","papers":0.96},{"year":2024,"code":"MY","country":"Malaysia","papers":0.682},{"year":2024,"code":"UY","country":"Uruguay","papers":0.513},{"year":2024,"code":"AR","country":"Argentina","papers":0.445},{"year":2024,"code":"LB","country":"Lebanon","papers":0.444},{"year":2024,"code":"CO","country":"Colombia","papers":0.286},{"year":2024,"code":"MA","country":"MA","papers":0.25},{"year":2024,"code":"NP","country":"Nepal","papers":0.204},{"year":2024,"code":"EU","country":"European Union","papers":0.182},{"year":2024,"code":"AC","country":"AC","papers":0.167},{"year":2024,"code":"CY","country":"Cyprus","papers":0.157},{"year":2024,"code":"EE","country":"Estonia","papers":0.111},{"year":2024,"code":"PR","country":"PR","papers":0.083},{"year":2024,"code":"RO","country":"Romania","papers":0.048},{"year":2024,"code":"EC","country":"Ecuador","papers":0.013},{"year":2024,"code":"ID","country":"Indonesia","papers":0.013},{"year":2024,"code":"MN","country":"MN","papers":0.013},{"year":2024,"code":"MX","country":"Mexico","papers":0.013},{"year":2024,"code":"RW","country":"Rwanda","papers":0.013},{"year":2025,"code":"US","country":"United States","papers":1882.21},{"year":2025,"code":"CN","country":"China","papers":1861.894},{"year":2025,"code":"KR","country":"South Korea","papers":245.116},{"year":2025,"code":"GB","country":"United Kingdom","papers":212.173},{"year":2025,"code":"DE","country":"Germany","papers":205.494},{"year":2025,"code":"HK","country":"Hong Kong, China","papers":196.527},{"year":2025,"code":"SG","country":"Singapore","papers":164.546},{"year":2025,"code":"CA","country":"Canada","papers":153.133},{"year":2025,"code":"CH","country":"Switzerland","papers":106.222},{"year":2025,"code":"FR","country":"France","papers":105.939},{"year":2025,"code":"AU","country":"Australia","papers":88.206},{"year":2025,"code":"JP","country":"Japan","papers":81.06},{"year":2025,"code":"IL","country":"Israel","papers":72.851},{"year":2025,"code":"IT","country":"Italy","papers":56.366},{"year":2025,"code":"NL","country":"Netherlands","papers":42.421},{"year":2025,"code":"IN","country":"India","papers":34.191},{"year":2025,"code":"AE","country":"United Arab Emirates","papers":30.392},{"year":2025,"code":"AT","country":"Austria","papers":26.925},{"year":2025,"code":"SE","country":"Sweden","papers":17.038},{"year":2025,"code":"BE","country":"Belgium","papers":15.168},{"year":2025,"code":"ES","country":"Spain","papers":14.951},{"year":2025,"code":"TW","country":"Taiwan","papers":14.499},{"year":2025,"code":"DK","country":"Denmark","papers":14.251},{"year":2025,"code":"PL","country":"Poland","papers":12.494},{"year":2025,"code":"SA","country":"Saudi Arabia","papers":11.135},{"year":2025,"code":"FI","country":"Finland","papers":11.122},{"year":2025,"code":"RU","country":"Russia","papers":9.512},{"year":2025,"code":"VN","country":"Vietnam","papers":8.044},{"year":2025,"code":"GR","country":"Greece","papers":7.3},{"year":2025,"code":"IR","country":"Iran","papers":5.117},{"year":2025,"code":"BR","country":"Brazil","papers":4.938},{"year":2025,"code":"MO","country":"Macao, China","papers":4.754},{"year":2025,"code":"TR","country":"Türkiye","papers":4.508},{"year":2025,"code":"BG","country":"Bulgaria","papers":3.659},{"year":2025,"code":"ZA","country":"South Africa","papers":3.533},{"year":2025,"code":"PT","country":"Portugal","papers":3.413},{"year":2025,"code":"CO","country":"Colombia","papers":3.403},{"year":2025,"code":"CZ","country":"Czechia","papers":3.39},{"year":2025,"code":"CL","country":"Chile","papers":3.389},{"year":2025,"code":"NZ","country":"New Zealand","papers":2.825},{"year":2025,"code":"NO","country":"Norway","papers":2.325},{"year":2025,"code":"LU","country":"Luxembourg","papers":2.06},{"year":2025,"code":"HU","country":"Hungary","papers":1.631},{"year":2025,"code":"IE","country":"Ireland","papers":1.572},{"year":2025,"code":"RO","country":"Romania","papers":1.486},{"year":2025,"code":"HR","country":"Croatia","papers":1.167},{"year":2025,"code":"AM","country":"Armenia","papers":1.012},{"year":2025,"code":"SN","country":"Senegal","papers":0.8},{"year":2025,"code":"MA","country":"MA","papers":0.5},{"year":2025,"code":"MY","country":"Malaysia","papers":0.5},{"year":2025,"code":"AR","country":"Argentina","papers":0.433},{"year":2025,"code":"PK","country":"Pakistan","papers":0.4},{"year":2025,"code":"UA","country":"Ukraine","papers":0.381},{"year":2025,"code":"CY","country":"Cyprus","papers":0.292},{"year":2025,"code":"LI","country":"Liechtenstein","papers":0.286},{"year":2025,"code":"JO","country":"Jordan","papers":0.2},{"year":2025,"code":"QA","country":"Qatar","papers":0.183},{"year":2025,"code":"SV","country":"SV","papers":0.167},{"year":2025,"code":"LB","country":"Lebanon","papers":0.143},{"year":2025,"code":"RS","country":"Serbia","papers":0.1},{"year":2025,"code":"SI","country":"Slovenia","papers":0.083},{"year":2025,"code":"KZ","country":"Kazakhstan","papers":0.048},{"year":2025,"code":"NP","country":"Nepal","papers":0.008},{"year":2026,"code":"US","country":"United States","papers":2931.913},{"year":2026,"code":"CN","country":"China","papers":2343.351},{"year":2026,"code":"KR","country":"South Korea","papers":532.792},{"year":2026,"code":"GB","country":"United Kingdom","papers":424.11},{"year":2026,"code":"DE","country":"Germany","papers":376.49},{"year":2026,"code":"HK","country":"Hong Kong, China","papers":251.07},{"year":2026,"code":"SG","country":"Singapore","papers":224.397},{"year":2026,"code":"CA","country":"Canada","papers":219.657},{"year":2026,"code":"FR","country":"France","papers":188.096},{"year":2026,"code":"AU","country":"Australia","papers":166.967},{"year":2026,"code":"JP","country":"Japan","papers":165.246},{"year":2026,"code":"CH","country":"Switzerland","papers":157.12},{"year":2026,"code":"IL","country":"Israel","papers":102.591},{"year":2026,"code":"IT","country":"Italy","papers":92.297},{"year":2026,"code":"IN","country":"India","papers":81.835},{"year":2026,"code":"NL","country":"Netherlands","papers":62.645},{"year":2026,"code":"AE","country":"United Arab Emirates","papers":52.802},{"year":2026,"code":"RU","country":"Russia","papers":48.63},{"year":2026,"code":"SE","country":"Sweden","papers":37.253},{"year":2026,"code":"AT","country":"Austria","papers":35.681},{"year":2026,"code":"DK","country":"Denmark","papers":33.501},{"year":2026,"code":"VN","country":"Vietnam","papers":32.445},{"year":2026,"code":"PL","country":"Poland","papers":27.744},{"year":2026,"code":"FI","country":"Finland","papers":25.919},{"year":2026,"code":"ES","country":"Spain","papers":25.871},{"year":2026,"code":"BE","country":"Belgium","papers":23.678},{"year":2026,"code":"TW","country":"Taiwan","papers":23.119},{"year":2026,"code":"MO","country":"Macao, China","papers":19.808},{"year":2026,"code":"NO","country":"Norway","papers":16.58},{"year":2026,"code":"SA","country":"Saudi Arabia","papers":12.911},{"year":2026,"code":"GR","country":"Greece","papers":11.223},{"year":2026,"code":"PT","country":"Portugal","papers":8.827},{"year":2026,"code":"TR","country":"Türkiye","papers":8.728},{"year":2026,"code":"CZ","country":"Czechia","papers":8.46},{"year":2026,"code":"BR","country":"Brazil","papers":8.366},{"year":2026,"code":"LU","country":"Luxembourg","papers":7.166},{"year":2026,"code":"RO","country":"Romania","papers":6.069},{"year":2026,"code":"BG","country":"Bulgaria","papers":6.032},{"year":2026,"code":"BD","country":"Bangladesh","papers":3.97},{"year":2026,"code":"IR","country":"Iran","papers":3.774},{"year":2026,"code":"NZ","country":"New Zealand","papers":3.271},{"year":2026,"code":"ZA","country":"South Africa","papers":3.195},{"year":2026,"code":"IE","country":"Ireland","papers":2.949},{"year":2026,"code":"AM","country":"Armenia","papers":2.933},{"year":2026,"code":"QA","country":"Qatar","papers":2.817},{"year":2026,"code":"SI","country":"Slovenia","papers":2.784},{"year":2026,"code":"SV","country":"SV","papers":2.35},{"year":2026,"code":"CL","country":"Chile","papers":2.083},{"year":2026,"code":"TH","country":"Thailand","papers":2.045},{"year":2026,"code":"CO","country":"Colombia","papers":2.0},{"year":2026,"code":"AR","country":"Argentina","papers":1.795},{"year":2026,"code":"MY","country":"Malaysia","papers":1.533},{"year":2026,"code":"MA","country":"MA","papers":1.433},{"year":2026,"code":"IS","country":"Iceland","papers":1.256},{"year":2026,"code":"HU","country":"Hungary","papers":1.1},{"year":2026,"code":"PK","country":"Pakistan","papers":1.045},{"year":2026,"code":"SN","country":"Senegal","papers":1.0},{"year":2026,"code":"SK","country":"Slovakia","papers":0.91},{"year":2026,"code":"LK","country":"Sri Lanka","papers":0.881},{"year":2026,"code":"CY","country":"Cyprus","papers":0.778},{"year":2026,"code":"EE","country":"Estonia","papers":0.736},{"year":2026,"code":"LB","country":"Lebanon","papers":0.712},{"year":2026,"code":"AZ","country":"Azerbaijan","papers":0.603},{"year":2026,"code":"KZ","country":"Kazakhstan","papers":0.431},{"year":2026,"code":"UG","country":"Uganda","papers":0.364},{"year":2026,"code":"GE","country":"Georgia","papers":0.335},{"year":2026,"code":"UA","country":"Ukraine","papers":0.333},{"year":2026,"code":"HR","country":"Croatia","papers":0.24},{"year":2026,"code":"BS","country":"BS","papers":0.226},{"year":2026,"code":"LI","country":"Liechtenstein","papers":0.222},{"year":2026,"code":"EG","country":"Egypt","papers":0.2},{"year":2026,"code":"MX","country":"Mexico","papers":0.167},{"year":2026,"code":"MT","country":"Malta","papers":0.147},{"year":2026,"code":"RS","country":"Serbia","papers":0.146},{"year":2026,"code":"ID","country":"Indonesia","papers":0.143},{"year":2026,"code":"PH","country":"Philippines","papers":0.113},{"year":2026,"code":"NG","country":"Nigeria","papers":0.067},{"year":2026,"code":"NA","country":"Namibia","papers":0.032},{"year":2026,"code":"SJ","country":"SJ","papers":0.032},{"year":2026,"code":"GH","country":"Ghana","papers":0.009},{"year":2026,"code":"ML","country":"ML","papers":0.009},{"year":2026,"code":"FO","country":"Faroe Islands","papers":0.006},{"year":2026,"code":"ET","country":"Ethiopia","papers":0.003},{"year":2026,"code":"KE","country":"Kenya","papers":0.001},{"year":2026,"code":"RW","country":"Rwanda","papers":0.001}];
+
+const parseNum = v => { const n = +String(v).replace(/,/g, ""); return Number.isFinite(n) ? n : 0; };
+const fmtShare = d3.format(".1%"), fmtAxisShare = d3.format(".0%"), fmtInt = d3.format(",");
+const YEARS = Object.keys(PAPERS).map(Number).sort(d3.ascending);
+const yearLabel = (y, i) => i === 0 ? String(y) : "’" + String(y).slice(2);
+
+document.getElementById("source-text").innerHTML =
+  'Source: <a href="' + SOURCE_HREF + '" target="_blank" rel="noopener">' + SOURCE_NAME + '</a>';
+// Show only the footer rows whose flag is on, then recompute grid rows.
+(function applyContainerVisibility(){
+  const grid = document.querySelector(".viz-grid"), c = n => document.getElementById("container"+n);
+  const c2=c(2), c3=c(3), c4=c(4), c5=c(5);
+  if (c2 && !SHOW_CONTAINER_2) c2.style.display="none";
+  if (c3 && !SHOW_CONTAINER_3) c3.style.display="none";
+  if (c4 && !SHOW_CONTAINER_4) c4.style.display="none";
+  if (c5 && !SHOW_CONTAINER_5) c5.style.display="none";
+  const rowCtrl=SHOW_CONTAINER_5, rowLegend=SHOW_CONTAINER_2, rowFooter=SHOW_CONTAINER_3||SHOW_CONTAINER_4;
+  const rows=[]; let r=1;
+  rows.push((20-(rowCtrl?1:0)-(rowLegend?1:0)-(rowFooter?1:0))+"fr");   // chart absorbs freed rows
+  if (rowCtrl)   { rows.push("1fr"); r++; if (c5) c5.style.gridRow=r; }
+  if (rowLegend) { rows.push("1fr"); r++; if (c2) c2.style.gridRow=r; }
+  if (rowFooter) { rows.push("1fr"); r++;
+    if (SHOW_CONTAINER_3 && c3) c3.style.gridRow=r;
+    if (SHOW_CONTAINER_4 && c4) c4.style.gridRow=r;
+    if (SHOW_CONTAINER_3 && !SHOW_CONTAINER_4 && c3) c3.style.gridColumn="1 / span 2";
+    if (!SHOW_CONTAINER_3 && SHOW_CONTAINER_4 && c4) c4.style.gridColumn="1 / span 2";
+  }
+  grid.style.gridTemplateRows = rows.join(" ");
+  c(1).style.gridRow = "1";
+})();
+
+// ---- aggregate once: share of each series per year ----
+const knownByYear = d3.rollup(DATA, v => d3.sum(v, d => parseNum(d.papers)), d => +d.year);
+const series = SERIES_ORDER.map(key => {
+  const codes = new Set(SERIES[key].codes);
+  const papers = d3.rollup(DATA.filter(d => codes.has(d.code)), v => d3.sum(v, d => parseNum(d.papers)), d => +d.year);
+  return { key, ...SERIES[key], color: COLORS[key],
+           values: YEARS.map(year => ({ year, share: (papers.get(year) || 0) / knownByYear.get(year) })) };
+});
+
+const tooltip = d3.select("#tooltip");
+const vizContainer = document.getElementById("viz");
+let firstRender = true, raceTimer = null, drawnSize = [0, 0];
+
+function niceStep(raw) {                               // next step of 1, 2, 2.5, 5 x 10^k at or above raw
+  const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+  return [1, 2, 2.5, 5, 10].find(m => m * pow >= raw) * pow;
+}
+
+function render(){
+  if (raceTimer) { raceTimer.stop(); raceTimer = null; }   // a redraw during the race shows the final state
+  d3.select("#viz").selectAll("*").remove();          // full clear, no partial updates
+  const rect = vizContainer.getBoundingClientRect();   // measure container each render
+  const width = rect.width, height = rect.height;
+  drawnSize = [width, height];
+  if (width < 80 || height < 80) return;
+  const compact = window.matchMedia(`(max-height:${BREAKPOINT_COMPACT}px)`).matches;
+  const narrow = width < 620;
+  const fs = Math.max(10, Math.min(16, width / 55, height / 24));          // tick font size
+  const labelFs = fs * (narrow ? 1.05 : 1.2);
+
+  const svg = d3.select("#viz").append("svg").attr("width", width).attr("height", height);
+  const textWidth = (text, size, weight) => {
+    const node = svg.append("text").style("font-size", size + "px").style("font-weight", weight).text(text);
+    const w = node.node().getComputedTextLength(); node.remove(); return w;
+  };
+
+  // scales: both axes share the gridlines, so the right axis gets the same number of steps as the left
+  const yMax = Math.ceil((d3.max(series, s => d3.max(s.values, v => v.share)) + 0.02) / Y_TICK_STEP) * Y_TICK_STEP;
+  const nSteps = Math.round(yMax / Y_TICK_STEP);
+  const y2Step = niceStep(d3.max(YEARS, yr => PAPERS[yr]) / nSteps);
+  const yTicks = d3.range(0, nSteps + 1).map(i => i * Y_TICK_STEP), y2Ticks = d3.range(0, nSteps + 1).map(i => i * y2Step);
+
+  const labelText = (s, share) => (narrow ? s.short : s.label) + " " + fmtShare(share);
+  const endLabelWidth = d3.max(series, s => d3.max(s.values, v => textWidth(labelText(s, v.share), labelFs, 700)));
+  const y2TickWidth = textWidth(fmtInt(y2Step * nSteps), fs, 600);
+  const margin = {
+    top: fs * 2.6,
+    right: y2TickWidth + fs * 1.6 + endLabelWidth + fs * 0.8,
+    bottom: fs * 2.6,
+    left: textWidth(fmtAxisShare(yMax), fs, 600) + fs * 1.4,
+  };
+  const innerWidth = width - margin.left - margin.right, innerHeight = height - margin.top - margin.bottom;
+  if (innerWidth < 60 || innerHeight < 40) return;
+
+  const x = d3.scaleBand().domain(YEARS).range([0, innerWidth]).paddingInner(0.5).paddingOuter(0.25);
+  const xMid = yr => x(yr) + x.bandwidth() / 2;
+  const y = d3.scaleLinear().domain([0, yMax]).range([innerHeight, 0]);
+  const y2 = d3.scaleLinear().domain([0, y2Step * nSteps]).range([innerHeight, 0]);
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  // gridlines: horizontal per share step, vertical per year
+  g.append("g").attr("class", "grid")
+    .call(d3.axisLeft(y).tickValues(yTicks).tickSize(-innerWidth).tickFormat(""))
+    .call(sel => sel.select(".domain").remove())
+    .selectAll("line").attr("stroke", GRID_COLOR);
+  g.append("g").selectAll("line").data(YEARS).join("line")
+    .attr("x1", xMid).attr("x2", xMid).attr("y1", 0).attr("y2", innerHeight).attr("stroke", GRID_COLOR);
+
+  // bars: all accepted papers (right axis)
+  const bars = g.append("g").selectAll("rect").data(YEARS).join("rect")
+    .attr("x", yr => x(yr)).attr("width", x.bandwidth()).attr("fill", BAR_COLOR).attr("fill-opacity", 0.85)
+    .attr("y", yr => y2(PAPERS[yr])).attr("height", yr => innerHeight - y2(PAPERS[yr]));
+  const barFs = fs * 0.9;
+  const showBarLabels = d3.max(YEARS, yr => textWidth(fmtInt(PAPERS[yr]), barFs, 500)) <= x.bandwidth() * 1.5;
+  const barLabels = g.append("g").selectAll("text").data(showBarLabels ? YEARS : []).join("text")
+    .attr("x", xMid).attr("y", innerHeight - barFs * 0.7).attr("text-anchor", "middle")
+    .style("font-size", barFs + "px").style("font-weight", 500).attr("fill", BAR_LABEL_COLOR)
+    .text(yr => fmtInt(PAPERS[yr]));
+
+  // axes
+  g.append("g").attr("class", "axis")
+    .call(d3.axisLeft(y).tickValues(yTicks).tickFormat(fmtAxisShare).tickSize(0).tickPadding(fs * 0.6))
+    .call(sel => sel.select(".domain").remove()).selectAll("text").style("font-size", fs + "px");
+  g.append("g").attr("class", "axis").attr("transform", `translate(${innerWidth},0)`)
+    .call(d3.axisRight(y2).tickValues(y2Ticks).tickFormat(fmtInt).tickSize(0).tickPadding(fs * 0.6))
+    .call(sel => sel.select(".domain").remove()).selectAll("text").style("font-size", fs + "px");
+  g.append("g").attr("transform", `translate(0,${innerHeight})`).selectAll("text").data(YEARS).join("text")
+    .attr("x", xMid).attr("y", fs * 1.9).attr("text-anchor", "middle")
+    .style("font-size", fs * 1.15 + "px").style("font-weight", 700).attr("fill", "#0f172a")
+    .text((yr, i) => yearLabel(yr, i));
+  g.append("text").attr("class", "axis-title").attr("x", -fs * 0.6).attr("y", -fs * 1.3).attr("text-anchor", "end")
+    .style("font-size", fs + "px").text(Y_AXIS_TITLE);
+  g.append("text").attr("class", "axis-title").attr("x", innerWidth + fs * 0.6).attr("y", -fs * 1.3)
+    .style("font-size", fs + "px").text(Y2_AXIS_TITLE);
+
+  // lines, dots and direct labels
+  const line = d3.line().x(d => xMid(d.year)).y(d => y(d.share));
+  const strokeWidth = Math.max(2, fs * 0.22), radius = Math.max(3, fs * 0.38);
+  const lineLayer = g.append("g"), paths = [], dotSets = [];
+  series.forEach(s => {
+    paths.push(lineLayer.append("path").datum(s.values).attr("d", line).attr("fill", "none")
+      .attr("stroke", s.color).attr("stroke-width", strokeWidth).attr("stroke-linejoin", "round").attr("stroke-linecap", "round"));
+    dotSets.push(lineLayer.append("g").selectAll("circle").data(s.values.map(v => ({ ...v, key: s.key }))).join("circle")
+      .attr("cx", d => xMid(d.year)).attr("cy", d => y(d.share)).attr("r", radius).attr("fill", s.color));
+  });
+
+  // labels right of the right axis, pushed apart where two lines are close together
+  const gap = labelFs * 1.25;
+  const labelYs = shares => {                          // shares in series order -> label positions in series order
+    const ends = shares.map((share, k) => ({ k, y: y(share) })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < gap) {
+      const mid = (ends[i].y + ends[i - 1].y) / 2;
+      ends[i - 1].y = mid - gap / 2; ends[i].y = mid + gap / 2;
+    }
+    for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + gap);
+    const ys = []; ends.forEach(e => { ys[e.k] = e.y; }); return ys;
+  };
+  const labels = g.append("g").selectAll("text").data(series).join("text")
+    .attr("x", innerWidth + y2TickWidth + fs * 1.6).attr("dy", "0.35em")
+    .style("font-size", labelFs + "px").style("font-weight", 700).attr("fill", s => s.color);
+  const setLabels = shares => {
+    const ys = labelYs(shares);
+    labels.attr("y", (s, k) => ys[k]).text((s, k) => labelText(s, shares[k]));
+  };
+  const barHeight = yr => innerHeight - y2(PAPERS[yr]);
+  setLabels(series.map(s => s.values[s.values.length - 1].share));
+
+  // hover: one column per year
+  if (SHOW_TOOLTIP) {
+    const guide = g.append("line").attr("y1", 0).attr("y2", innerHeight).attr("stroke", "#0f172a")
+      .attr("stroke-opacity", 0.35).style("display", "none").style("pointer-events", "none");
+    const step = x.step();
+    const show = (event, yr) => {
+      guide.style("display", null).attr("x1", xMid(yr)).attr("x2", xMid(yr));
+      dotSets.forEach(sel => sel.attr("r", d => d.year === yr ? radius * 1.5 : radius));
+      const rows = series.slice().sort((a, b) => d3.descending(a.values[YEARS.indexOf(yr)].share, b.values[YEARS.indexOf(yr)].share))
+        .map(s => `<div class="tt-row" style="color:${s.color}"><span>${s.label}</span><span>${fmtShare(s.values[YEARS.indexOf(yr)].share)}</span></div>`).join("");
+      tooltip.style("display", "block").html(
+        `<div class="tt-title">NeurIPS ${yr}</div><div>${fmtInt(PAPERS[yr])} accepted papers</div>${rows}`);
+      const box = tooltip.node().getBoundingClientRect();
+      const left = event.clientX + 14 + box.width > window.innerWidth ? event.clientX - 14 - box.width : event.clientX + 14;
+      tooltip.style("left", Math.max(4, left) + "px")
+        .style("top", Math.max(4, Math.min(event.clientY + 14, window.innerHeight - box.height - 4)) + "px");
+    };
+    const hide = () => { guide.style("display", "none"); dotSets.forEach(sel => sel.attr("r", radius)); tooltip.style("display", "none"); };
+    g.append("g").selectAll("rect").data(YEARS).join("rect")
+      .attr("x", yr => xMid(yr) - step / 2).attr("width", step).attr("y", 0).attr("height", innerHeight + margin.bottom)
+      .attr("fill", "transparent")
+      .on("mousemove", show).on("mouseleave", hide)
+      .on("touchstart", (event, yr) => show(event.touches[0], yr), { passive: true });
+  }
+
+  // entry animation, first render only
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (firstRender && !reducedMotion && ANIMATION === "race") {
+    // the lines advance together from the first year to the last, starting and ending gently; each bar grows
+    // while the lines approach its year (the first one during the lead-in); dots fade in as the lines pass;
+    // the labels ride along with the current values and glide past each other where lines cross
+    const n = YEARS.length, raceMs = RACE_SEGMENT_MS * (n - 1), total = RACE_LEAD_MS + raceMs, pad = radius * 2;
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const clip = svg.append("defs").append("clipPath").attr("id", "race-clip").append("rect")
+      .attr("x", -pad).attr("y", -pad).attr("height", innerHeight + pad * 2).attr("width", 0);
+    paths.forEach(path => path.attr("clip-path", "url(#race-clip)"));
+    let labelY = null, last = 0;
+    const frame = elapsed => {
+      const pos = (n - 1) * d3.easeSinInOut(clamp((elapsed - RACE_LEAD_MS) / raceMs));   // head, in years from the first
+      const i = Math.min(Math.floor(pos), n - 1), j = Math.min(i + 1, n - 1), f = pos - i;
+      clip.attr("width", pad + xMid(YEARS[i]) + (xMid(YEARS[j]) - xMid(YEARS[i])) * f);
+      const dotIn = k => k === 0 ? clamp((elapsed - RACE_LEAD_MS / 2) / RACE_DOT_MS) : clamp((pos - k) * RACE_SEGMENT_MS / RACE_DOT_MS + 1);
+      dotSets.forEach(sel => sel.attr("opacity", (d, k) => dotIn(k)).attr("r", (d, k) => radius * (0.4 + 0.6 * dotIn(k))));
+      const grown = k => d3.easeCubicInOut(clamp(k === 0 ? elapsed / RACE_LEAD_MS : pos - (k - 1)));
+      bars.attr("y", (yr, k) => innerHeight - barHeight(yr) * grown(k)).attr("height", (yr, k) => barHeight(yr) * grown(k));
+      barLabels.attr("opacity", (yr, k) => clamp(grown(k) * 2 - 1));
+      const shares = series.map(s => s.values[i].share + (s.values[j].share - s.values[i].share) * f);
+      const target = labelYs(shares), pull = labelY ? clamp((elapsed - last) / RACE_LABEL_MS) : 1;
+      labelY = target.map((t, k) => labelY ? labelY[k] + (t - labelY[k]) * pull : t);
+      last = elapsed;
+      labels.attr("y", (s, k) => labelY[k]).text(s => labelText(s, s.values[i].share));   // the value of the last year reached, never an in-between number
+    };
+    frame(0);
+    raceTimer = d3.timer(elapsed => {
+      frame(Math.min(elapsed, total + RACE_LABEL_MS * 4));       // a short tail lets the labels settle
+      if (elapsed >= total + RACE_LABEL_MS * 4) {
+        raceTimer.stop(); raceTimer = null;
+        paths.forEach(path => path.attr("clip-path", null));
+        dotSets.forEach(sel => sel.attr("opacity", 1).attr("r", radius));
+        setLabels(series.map(s => s.values[n - 1].share));
+      }
+    });
+  } else if (firstRender && !reducedMotion && ANIMATION === "draw") {
+    bars.attr("y", innerHeight).attr("height", 0)
+      .transition().duration(850).ease(d3.easeCubicOut)
+      .attr("y", yr => y2(PAPERS[yr])).attr("height", barHeight);
+    barLabels.attr("opacity", 0).transition().delay(500).duration(400).attr("opacity", 1);
+    paths.forEach(path => {
+      const length = path.node().getTotalLength();
+      path.attr("stroke-dasharray", `${length} ${length}`).attr("stroke-dashoffset", length)
+        .transition().duration(850).ease(d3.easeCubicOut).attr("stroke-dashoffset", 0)
+        .on("end", () => path.attr("stroke-dasharray", null));
+    });
+    dotSets.forEach(sel => sel.attr("opacity", 0).transition().delay((d, i) => 100 + i * 120).duration(300).attr("opacity", 1));
+    labels.attr("opacity", 0).transition().delay(850).duration(300).attr("opacity", 1);
+  }
+  firstRender = false;                                  // no animation on resize redraws
+}
+
+function safeRender(){
+  try { render(); }
+  catch (err) {
+    console.error(err);
+    if (!document.querySelector(".error-box"))
+      d3.select("body").append("div").attr("class", "error-box").text("The chart could not be drawn: " + err.message);
+  }
+}
+safeRender();
+
+// redraw only when the size really changed: a ResizeObserver also reports once right after it starts observing,
+// and that redraw would cut the entry animation short
+let resizeTimer = null;
+const queueRender = () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const rect = vizContainer.getBoundingClientRect();
+    if (Math.abs(rect.width - drawnSize[0]) > 1 || Math.abs(rect.height - drawnSize[1]) > 1) safeRender();
+  }, 220);
+};
+window.addEventListener("resize", queueRender);
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(queueRender).observe(vizContainer);
+</script></body></html>
