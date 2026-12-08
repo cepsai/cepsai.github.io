@@ -6,7 +6,7 @@ from pathlib import Path
 
 import duckdb
 
-from con import BASE, connect
+from hub import BASE, connect
 
 REPO_TREE = "https://huggingface.co/api/datasets/hfmlsoc/hub_weekly_snapshots/tree/main/{kind}"
 START = "2025-01-01"
