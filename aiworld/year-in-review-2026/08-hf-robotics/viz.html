@@ -1,0 +1,1069 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robotics dataset repos on Hugging Face</title>
+<script src="./d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control:  clamp(9px, 1.4vw, 13px);
+    --fs-legend:   clamp(0.625rem, 1.1vw, 1.25rem);
+    --fs-meta:     clamp(10px, 1.6vw, 20px);
+    --fs-date:     clamp(12px, 1.6vw, 18px);
+    --fs-axis-lab: clamp(10px, 1.1vw, 13px);
+}
+
+html, body { height: 100%; }
+
+body {
+    margin: 0;
+    overflow: hidden;
+    height: 100vh;
+    background: #ffffff;
+}
+
+.viz-grid {
+    display: grid;
+    grid-template-rows: 18fr 1fr 1fr;
+    grid-template-columns: 1fr 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+
+#container1 {
+    grid-row: 1;
+    grid-column: 1 / span 2;
+    display: flex;
+    overflow: hidden;
+    min-height: 0;
+    min-width: 0;
+    padding: 0 20px 0 0;
+    box-sizing: border-box;
+}
+
+#container2 {
+    grid-row: 2;
+    grid-column: 1 / span 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(12px, 2vw, 24px);
+    overflow: hidden;
+    min-height: 0;
+    padding: 0 20px;
+}
+
+#container3 {
+    grid-row: 3;
+    grid-column: 1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 20px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+#container4 {
+    grid-row: 3;
+    grid-column: 2;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 20px;
+    overflow: hidden;
+    min-width: 0;
+}
+
+#container4 a {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    cursor: default;
+}
+
+.y-axis-container {
+    flex: 0 0 clamp(22px, 2.6vw, 34px);
+    padding-left: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+}
+
+.y-axis-label {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    font-size: var(--fs-axis-lab);
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.chart-wrapper {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    position: relative;
+}
+
+#viz {
+    position: absolute;
+    inset: 0;
+}
+
+#chart,
+#reposChart {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+html[data-view="repos"] #chart,
+html[data-view="downloads"] #reposChart,
+html[data-view="repos"] #raceControls {
+    display: none !important;
+}
+
+#raceControls {
+    position: absolute;
+    top: 8px;
+    left: 80px;
+    display: flex;
+    align-items: center;
+    gap: clamp(8px, 1.2vw, 14px);
+    z-index: 5;
+}
+
+#raceControls .date-display {
+    min-width: 0;
+    text-align: left;
+}
+
+.quarter-lines line {
+    stroke: var(--grid);
+    stroke-dasharray: 2, 3;
+    stroke-opacity: 0.6;
+}
+
+.quarter-lines line.year-start {
+    stroke: #cfd2d7;
+    stroke-dasharray: none;
+    stroke-opacity: 1;
+}
+
+.quarter-ticks line {
+    stroke: var(--muted);
+    stroke-width: 1;
+}
+
+.month-axis-label {
+    font-weight: 600;
+    fill: var(--muted);
+}
+
+.year-axis-label {
+    font-weight: 700;
+    fill: var(--muted);
+}
+
+.leader {
+    fill: none;
+    stroke-width: 1.2px;
+    stroke-dasharray: 3 2;
+    stroke-linejoin: round;
+}
+
+.big-value,
+.big-sub {
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-linejoin: round;
+}
+
+.big-value {
+    font-weight: 800;
+    stroke-width: 4.5px;
+}
+
+.big-sub {
+    font-weight: 600;
+    stroke-width: 3px;
+}
+
+#view-switch .selector-button {
+    font-size: clamp(11px, 1.4vw, 13px);
+    padding: clamp(4px, 0.6vh, 6px) clamp(12px, 1.4vw, 18px);
+}
+
+
+.date-display {
+    font-size: var(--fs-date);
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    min-width: 11em;
+    text-align: center;
+}
+
+.selector-group {
+    display: flex;
+    align-items: stretch;
+    padding: 2px;
+    gap: 0;
+}
+
+.selector-button {
+    border: none;
+    background: transparent;
+    padding: clamp(3px, 0.6vh, 6px) clamp(10px, 1.2vw, 16px);
+    font-size: var(--fs-control);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.selector-button.active {
+    background: var(--accent);
+}
+
+.selector-button:focus-visible,
+.play-button:focus-visible {
+    outline: 2px solid rgba(0, 0, 0, 0.5);
+    outline-offset: 1px;
+}
+
+.play-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: clamp(3px, 0.6vh, 6px) clamp(10px, 1.2vw, 14px);
+    font-size: var(--fs-control);
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.play-button svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+}
+
+html[data-controls="0"] #metric-switch {
+    display: none !important;
+}
+
+#tooltip {
+    position: absolute;
+    pointer-events: none;
+    line-height: 1.4;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    max-width: 260px;
+    z-index: 100;
+    white-space: nowrap;
+}
+
+#tooltip .t-name { display: block; margin-bottom: 2px; }
+
+.source-text {
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.source-text a {
+    cursor: pointer;
+}
+
+.logo {
+    height: 100%;
+    width: auto;
+    max-height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+a .logo {
+    cursor: pointer;
+}
+
+.series-line {
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.final-node {
+    cursor: default;
+}
+
+@media (max-height: 500px) {
+    .viz-grid {
+        grid-template-rows: 1fr auto !important;
+        grid-template-columns: 1fr !important;
+        padding-bottom: 6px;
+    }
+
+    #container1 {
+        grid-row: 1 !important;
+        grid-column: 1 !important;
+    }
+
+    #container2 {
+        grid-row: 2 !important;
+        grid-column: 1 !important;
+        padding-top: 4px;
+    }
+
+    #container3,
+    #container4 {
+        display: none !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+}
+</style>
+<link rel="stylesheet" href="./theme.css">
+</head>
+
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container chart-container">
+    <div class="y-axis-container">
+      <div class="y-axis-label" id="yLabel"></div>
+    </div>
+    <div class="chart-wrapper">
+      <div id="viz">
+        <svg id="chart" role="img"></svg>
+        <svg id="reposChart" role="img"></svg>
+        <div id="raceControls">
+          <button type="button" class="play-button" id="playButton"></button>
+          <div id="dateDisplay" class="date-display"></div>
+          <div class="selector-group" id="metric-switch" role="group" aria-label="Choose the measure">
+            <button type="button" class="selector-button active" data-metric="downloads">Downloads</button>
+            <button type="button" class="selector-button" data-metric="likes">Likes</button>
+          </div>
+        </div>
+        <div id="tooltip"></div>
+      </div>
+    </div>
+  </div>
+  <div id="container2" class="container controls-container">
+    <div class="selector-group" id="view-switch" role="group" aria-label="Choose the view">
+      <button type="button" class="selector-button active" data-view="repos" aria-pressed="true">Repos</button>
+      <button type="button" class="selector-button" data-view="downloads" aria-pressed="false">Downloads</button>
+    </div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/datasets/hfmlsoc/hub_weekly_snapshots" target="_blank" rel="noopener">Hugging Face</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener">
+      <img src="./logo-transparent.svg" class="logo" alt="AI World logo">
+    </a>
+  </div>
+</div>
+
+<script>
+const DATA_FILE = "./data/datasets_robotics.csv";
+const ORGS_FILE = "./orgs.json";
+const KIND_LABEL = "robotics dataset repos";
+const METRICS = {
+  likes: { key: "likes", label: "Likes on " + KIND_LABEL, tip: "Likes" },
+  downloads: { key: "downloads", label: "All-time downloads, repos with at least one like", tip: "Downloads so far" }
+};
+
+const TOTALS_FILE = "./data/datasets_robotics_repos_from_2024.csv";
+const REPOS_LABEL = "Dataset repos tagged robotics";
+const REPOS_Y_LABEL = "Robotics Datasets";
+const REPOS_NOUN = "dataset repos";
+const AREA_FILL = "#2756D3";
+const CURVE_STROKE = "#1D3F9E";
+const INK_FILL = "#0B1A3F";
+const REPOS_MARKS = ["2025-12-31", "2026-12-02"];
+
+const PARAMS = new URLSearchParams(location.search);
+document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+const START_PLAYING = PARAMS.get("animation") !== "0";
+let VIEW = PARAMS.get("view") === "downloads" ? "downloads" : "repos";
+document.documentElement.setAttribute("data-view", VIEW);
+let raceStarted = false;
+let raceSc = 1;
+let raceAxisFont = 14;
+let reposData = [];
+
+const svg = d3.select("#chart");
+const tooltip = d3.select("#tooltip");
+const yLabelEl = document.getElementById("yLabel");
+const vizEl = document.getElementById("viz");
+const dateDisplayEl = document.getElementById("dateDisplay");
+const playButtonEl = document.getElementById("playButton");
+const INK = "#0f172a";
+const RULE = "#ccc";
+const GRID = "#DBDBDB";
+const STEP_MIN = 0.01;
+const STEP_MAX = 16;
+const DELAY_MIN = 10;
+const DELAY_MAX = 4000;
+let METRIC = METRICS.downloads;
+let autoStep = 0.08;
+let autoDelay = 16;
+let isPlayingMode = START_PLAYING;
+const colorScale = d3.scaleOrdinal(d3.schemeTableau10);
+const formatComma = d3.format(",.0f");
+const formatShort = d3.format(".2~s");
+const dateFormatter = d3.utcFormat("%-d %B %Y");
+let orgMeta = new Map();
+let cachedData = null;
+let chartSeries = [];
+let timelineDates = [];
+let xScale = null;
+let yScale = null;
+let lineGenerator = null;
+let currentStart = 0;
+let currentEnd = 0;
+let autoTimer = null;
+let animDefaultEnd = 0;
+let animTargetEnd = 0;
+
+init();
+
+async function init() {
+  try {
+    const [data, orgs, totals] = await Promise.all([fetchCSV(DATA_FILE), fetchJSON(ORGS_FILE), fetchCSV(TOTALS_FILE)]);
+    cachedData = data;
+    orgMeta = buildOrgMeta(orgs);
+    reposData = totals
+      .map(row => ({ date: parseDate(row.date), key: row.date, value: Number(row.repos_tagged) }))
+      .filter(p => p.date && Number.isFinite(p.value))
+      .sort((a, b) => a.date - b.date);
+    const processed = buildSeriesAll(cachedData);
+    chartSeries = processed.series;
+    timelineDates = processed.timeline;
+    bindSpeedKeys();
+    bindSelectors();
+    bindViewSwitch();
+    bindPlayButton();
+    updatePlayButtonText();
+    showView(VIEW);
+  } catch (err) {
+    console.error("Failed to load visualization data:", err);
+  }
+}
+
+function bindViewSwitch() {
+  const buttons = document.querySelectorAll("#view-switch .selector-button[data-view]");
+  buttons.forEach(button => {
+    button.addEventListener("click", () => {
+      const view = button.getAttribute("data-view");
+      if (view && view !== VIEW) { showView(view); }
+    });
+  });
+}
+
+function showView(view) {
+  VIEW = view;
+  document.documentElement.setAttribute("data-view", view);
+  document.querySelectorAll("#view-switch .selector-button[data-view]").forEach(btn => {
+    const on = btn.getAttribute("data-view") === view;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  hideTooltip();
+  if (view === "repos") {
+    if (autoTimer) { stopTimer(); isPlayingMode = false; }
+    yLabelEl.textContent = REPOS_Y_LABEL;
+    renderRepos();
+  } else {
+    yLabelEl.textContent = METRIC.label;
+    render();
+    if (!raceStarted) {
+      raceStarted = true;
+      setupAnimation(START_PLAYING);
+    } else {
+      updateFrameRange(currentStart, currentEnd);
+    }
+  }
+}
+
+function renderRepos() {
+  const rsvg = d3.select("#reposChart");
+  if (!reposData.length) { rsvg.selectAll("*").remove(); return; }
+  const rect = vizEl.getBoundingClientRect();
+  const width = Math.max(200, rect.width || 960);
+  const height = Math.max(160, rect.height || 560);
+  const sc = scaleFor(width, height);
+  const axisFont = Math.max(10, Math.round(14 * sc));
+  const narrow = width < 480;
+  const margin = {
+    top: Math.round(26 * sc),
+    right: Math.round(26 * sc),
+    bottom: Math.round(Math.max(60, 86 * sc)),
+    left: Math.round(40 + 34 * sc)
+  };
+  const innerW = width - margin.left - margin.right;
+  const innerH = height - margin.top - margin.bottom;
+  rsvg.selectAll("*").remove();
+  rsvg.attr("viewBox", `0 0 ${width} ${height}`);
+  rsvg.attr("aria-label", REPOS_LABEL + ", weekly area chart");
+
+  const x = d3.scaleUtc().domain(d3.extent(reposData, d => d.date)).range([0, innerW]);
+  const yMax = d3.max(reposData, d => d.value);
+  const yTicks = d3.ticks(0, yMax, narrow || innerH < 360 ? 4 : 8);
+  const y = d3.scaleLinear().domain([0, Math.max(yMax * 1.04, yTicks[yTicks.length - 1])]).range([innerH, 0]);
+
+  const defs = rsvg.append("defs");
+  const root = rsvg.append("g").attr("class", "chart-root")
+    .attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const grid = root.append("g").attr("class", "grid-lines grid-y")
+    .call(d3.axisLeft(y).tickValues(yTicks).tickSize(-innerW).tickFormat(""));
+  grid.select(".domain").remove();
+  grid.selectAll("line").attr("stroke", GRID);
+  root.append("g").attr("class", "x-axis-slot");
+  drawTimeAxis(root, x, innerW, innerH, sc, axisFont);
+  root.append("g").attr("class", "axis y-axis")
+    .call(d3.axisLeft(y).tickValues(yTicks).tickFormat(formatValue).tickSizeOuter(0))
+    .call(g => g.select(".domain").remove())
+    .selectAll("text").style("font-size", `${axisFont}px`);
+
+  const area = d3.area().x(d => x(d.date)).y0(innerH).y1(d => y(d.value)).curve(d3.curveMonotoneX);
+  const line = d3.line().x(d => x(d.date)).y(d => y(d.value)).curve(d3.curveMonotoneX);
+  const grad = defs.append("linearGradient").attr("id", "reposFade")
+    .attr("gradientUnits", "userSpaceOnUse").attr("x1", 0).attr("y1", 0).attr("x2", 0).attr("y2", innerH);
+  grad.append("stop").attr("offset", "0%").attr("stop-color", AREA_FILL).attr("stop-opacity", 0.62);
+  grad.append("stop").attr("offset", "100%").attr("stop-color", AREA_FILL).attr("stop-opacity", 0);
+  root.append("path").datum(reposData).attr("class", "repos-area").attr("fill", "url(#reposFade)").attr("d", area);
+  root.append("path").datum(reposData).attr("class", "repos-line")
+    .attr("fill", "none").attr("stroke", CURVE_STROKE).attr("stroke-width", 2.2 * sc).attr("d", line);
+
+  const fmtDay = d3.utcFormat("%-d %b %Y");
+  const marks = REPOS_MARKS.map(k => reposData.find(d => d.key === k)).filter(Boolean);
+  // Callouts keep growing past the 1400 px cap of sc, up to 1.6x, so big screens read well.
+  const cs = Math.max(0.6, Math.min(1.6, Math.min(width / 1150, height / 650)));
+  const bigFont = Math.max(20, Math.round(40 * cs));
+  const bigSub = Math.max(11, Math.round(bigFont * 0.42));
+  const midFont = Math.max(17, Math.round(34 * cs));
+  const midSub = Math.max(11, Math.round(16 * cs));
+  const lastR = Math.max(5, 9 * sc);
+  const markR = Math.max(4, 6 * sc);
+  const gap = Math.round(13 * sc);
+  const labelsG = root.append("g");
+  const addText = (g, cls, tx, ty, anchor, size, text) => g.append("text").attr("class", cls)
+    .attr("x", tx).attr("y", ty).attr("text-anchor", anchor).attr("fill", INK_FILL)
+    .style("font-size", `${size}px`).text(text);
+
+  const last = marks[marks.length - 1];
+  let lastBox = null;
+  if (last) {
+    const lx = x(last.date);
+    const ly = y(last.value);
+    const sub = `${REPOS_NOUN}, ${fmtDay(last.date)}`;
+    const w = Math.max(measure(formatComma(last.value), bigFont, 800), measure(sub, bigSub, 600));
+    const h = bigFont + bigSub * 1.5;
+    // Start halfway down, as Day 2, then move down until the whole label sits under the curve.
+    const lineXAt = py => {
+      const p = reposData.find(d => y(d.value) <= py);
+      return p ? x(p.date) : innerW;
+    };
+    const maxMid = innerH - h / 2 - 6;
+    let midY = Math.min(maxMid, (ly + innerH) / 2);
+    while (midY < maxMid && lineXAt(midY - h / 2) > lx - gap - w - 4) { midY += 4; }
+    lastBox = { x0: lx - gap - w, x1: lx - gap, y0: midY - h / 2, y1: midY + h / 2 };
+    labelsG.append("path").attr("class", "leader").attr("stroke", INK_FILL)
+      .attr("d", `M${lx},${ly + lastR + 5} L${lx},${midY} L${lastBox.x1 + 3},${midY}`);
+    addText(labelsG, "big-value", lastBox.x1, lastBox.y0 + bigFont, "end", bigFont, formatComma(last.value));
+    addText(labelsG, "big-sub", lastBox.x1, lastBox.y1 - 2, "end", bigSub, sub);
+  }
+  marks.slice(0, -1).forEach(m => {
+    const mx = x(m.date);
+    const my = y(m.value);
+    const sub = `${REPOS_NOUN}, ${fmtDay(m.date)}`;
+    const w = Math.max(measure(formatComma(m.value), midFont, 800), measure(sub, midSub, 600));
+    const h = midFont + midSub * 1.15;
+    const lift = Math.round(Math.max(28, 54 * sc));
+    const box = { x0: mx - w, x1: mx, y0: my - lift - h, y1: my - lift };
+    labelsG.append("path").attr("class", "leader").attr("stroke", "var(--ink)")
+      .attr("d", `M${mx},${my - markR - 4} L${mx},${box.y1 + 2}`);
+    const t = addText(labelsG, "big-value", mx - 4, box.y0 + midFont, "end", midFont, formatComma(m.value));
+    t.append("tspan").attr("class", "big-sub").attr("x", mx - 4).attr("dy", "1.15em")
+      .style("font-size", `${midSub}px`).style("stroke-width", "3px").text(sub);
+    labelsG.append("circle").attr("cx", mx).attr("cy", my).attr("r", markR)
+      .attr("fill", "var(--ink)").attr("stroke", "#fff").attr("stroke-width", 2.2);
+  });
+  if (last) {
+    labelsG.append("circle").attr("cx", x(last.date)).attr("cy", y(last.value)).attr("r", lastR)
+      .attr("fill", "var(--ink)").attr("stroke", "#fff").attr("stroke-width", 2.4);
+  }
+
+  const focusLine = root.append("line").attr("stroke", "var(--ink)").attr("stroke-width", 1)
+    .attr("stroke-dasharray", "3 3").attr("y1", 0).attr("y2", innerH)
+    .style("pointer-events", "none").style("display", "none");
+  const focus = root.append("circle").attr("class", "repos-focus")
+    .attr("r", 4.5).attr("fill", "var(--ink)").attr("stroke", "#fff").attr("stroke-width", 2)
+    .style("pointer-events", "none").style("display", "none");
+  const bisect = d3.bisector(d => d.date).center;
+  root.append("rect").attr("class", "repos-overlay")
+    .attr("width", innerW).attr("height", innerH).attr("fill", "transparent")
+    .on("mouseleave", () => { focus.style("display", "none"); focusLine.style("display", "none"); hideTooltip(); })
+    .on("mousemove", event => {
+      const [mx] = d3.pointer(event);
+      const i = bisect(reposData, x.invert(mx));
+      const p = reposData[Math.max(0, Math.min(i, reposData.length - 1))];
+      const prev = reposData[Math.max(0, i - 1)];
+      focus.style("display", null).attr("cx", x(p.date)).attr("cy", y(p.value));
+      focusLine.style("display", null).attr("x1", x(p.date)).attr("x2", x(p.date));
+      tooltip.html(
+        `<span class="t-name">${REPOS_LABEL}</span>` +
+        `<span class="t-meta">Snapshot ${dateFormatter(p.date)}</span><br>` +
+        `Repos: <span class="t-v">${formatComma(p.value)}</span><br>` +
+        `Change from the week before: <span class="t-v">${formatComma(p.value - prev.value)}</span>`
+      );
+      tooltip.style("opacity", 1);
+      placeTooltip(event);
+    });
+}
+
+function scaleFor(width, height) {
+  return Math.max(0.6, Math.min(1, Math.min(width / 1400, height / 780)));
+}
+
+const measureCanvas = document.createElement("canvas").getContext("2d");
+function measure(text, size, weight) {
+  measureCanvas.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
+  return measureCanvas.measureText(text).width;
+}
+
+// Day 2 time axis: quarter grid lines, a solid line at each January, month row, bolder year row.
+function drawTimeAxis(root, x, innerW, innerH, sc, axisFont) {
+  const [d0, d1] = x.domain();
+  const quarters = d3.utcMonth.every(3).range(d3.utcMonth.ceil(d0), new Date(d1.getTime() + 1));
+  const slot = root.select("g.x-axis-slot");
+  const linesG = slot.selectAll("g.quarter-lines").data([null]).join("g").attr("class", "quarter-lines");
+  linesG.selectAll("line").data(quarters, d => d.getTime()).join("line")
+    .attr("class", d => d.getUTCMonth() === 0 ? "year-start" : null)
+    .attr("x1", d => x(d)).attr("x2", d => x(d)).attr("y1", 0).attr("y2", innerH);
+  const ticksG = slot.selectAll("g.quarter-ticks").data([null]).join("g").attr("class", "quarter-ticks");
+  ticksG.selectAll("line").data(quarters, d => d.getTime()).join("line")
+    .attr("x1", d => x(d)).attr("x2", d => x(d))
+    .attr("y1", innerH).attr("y2", d => innerH + Math.round((d.getUTCMonth() === 0 ? 10 : 5) * sc));
+  slot.selectAll("line.x-base").data([null]).join("line").attr("class", "x-base")
+    .attr("x1", 0).attr("x2", innerW).attr("y1", innerH).attr("y2", innerH).attr("stroke", "#cfd2d7");
+
+  const monthY = innerH + Math.round(10 * sc) + axisFont;
+  const gapPx = quarters.length > 1 ? x(quarters[1]) - x(quarters[0]) : innerW;
+  const step = gapPx >= axisFont * 3.4 ? 3 : 6;
+  const months = quarters.filter(d => d.getUTCMonth() % step === 0);
+  slot.selectAll("text.month-axis-label").data(months, d => d.getTime()).join("text")
+    .attr("class", "month-axis-label").attr("text-anchor", "middle")
+    .attr("x", d => x(d)).attr("y", monthY).style("font-size", `${axisFont}px`)
+    .text(d3.utcFormat("%b"));
+
+  const yearFont = Math.round(axisFont * 1.3);
+  const years = d3.range(d0.getUTCFullYear(), d1.getUTCFullYear() + 1).map(yr => {
+    const s = new Date(Math.max(Date.UTC(yr, 0, 1), d0.getTime()));
+    const e = new Date(Math.min(Date.UTC(yr + 1, 0, 1), d1.getTime()));
+    return { yr, mid: (x(s) + x(e)) / 2, width: x(e) - x(s) };
+  }).filter(d => d.width >= yearFont * 2.4);
+  slot.selectAll("text.year-axis-label").data(years, d => d.yr).join("text")
+    .attr("class", "year-axis-label").attr("text-anchor", "middle")
+    .attr("x", d => d.mid).attr("y", monthY + Math.round(yearFont * 1.35))
+    .style("font-size", `${yearFont}px`).text(d => d.yr);
+}
+
+function placeTooltip(event) {
+  const [x, y] = d3.pointer(event, vizEl);
+  const ttNode = tooltip.node();
+  const ttWidth = ttNode ? ttNode.offsetWidth : 0;
+  const left = x - ttWidth - 14 >= 6 ? x - ttWidth - 14 : Math.min(x + 14, vizEl.clientWidth - ttWidth - 6);
+  tooltip.style("left", `${Math.max(6, left)}px`);
+  tooltip.style("top", `${Math.max(6, y - 28)}px`);
+}
+
+function bindSelectors() {
+  const metricButtons = document.querySelectorAll(".selector-button[data-metric]");
+  metricButtons.forEach(button => {
+    button.addEventListener("click", () => {
+      const metricKey = button.getAttribute("data-metric");
+      if (metricKey && METRICS[metricKey] && METRIC.key !== metricKey) {
+        switchMetric(metricKey);
+        metricButtons.forEach(btn => btn.classList.remove("active"));
+        button.classList.add("active");
+      }
+    });
+  });
+}
+
+function bindPlayButton() {
+  playButtonEl.addEventListener("click", () => {
+    if (autoTimer) {
+      skipToEnd();
+    } else {
+      playAnimation();
+    }
+  });
+}
+
+function updatePlayButtonText() {
+  if (autoTimer) {
+    playButtonEl.innerHTML = '<svg viewBox="0 0 10 10"><path d="M0 0L5 5L0 10Z M5 0L10 5L5 10Z"/></svg>Skip';
+  } else {
+    playButtonEl.innerHTML = '<svg viewBox="0 0 10 10"><path d="M1 0L10 5L1 10Z"/></svg>Play';
+  }
+}
+
+function playAnimation() {
+  if (!timelineDates.length) { return; }
+  isPlayingMode = true;
+  const hardStop = Math.min(animTargetEnd, timelineDates.length - 1);
+  if (currentEnd >= hardStop) {
+    currentEnd = animDefaultEnd;
+    currentStart = 0;
+    updateFrameRange(currentStart, currentEnd);
+  }
+  startTimer();
+}
+
+function skipToEnd() {
+  if (!timelineDates.length) { return; }
+  isPlayingMode = false;
+  stopTimer();
+  currentEnd = Math.min(animTargetEnd, timelineDates.length - 1);
+  currentStart = 0;
+  updateFrameRange(currentStart, currentEnd);
+}
+
+function switchMetric(metricKey) {
+  METRIC = METRICS[metricKey];
+  const processed = buildSeriesAll(cachedData);
+  chartSeries = processed.series;
+  timelineDates = processed.timeline;
+  yLabelEl.textContent = METRIC.label;
+  svg.selectAll("g.series-group").remove();
+  render();
+  setupAnimation(isPlayingMode);
+}
+
+async function fetchCSV(url) {
+  const response = await fetch(url);
+  if (!response.ok) { throw new Error(`HTTP ${response.status} while fetching ${url}`); }
+  return d3.csvParse(await response.text());
+}
+
+async function fetchJSON(url) {
+  const response = await fetch(url);
+  if (!response.ok) { throw new Error(`HTTP ${response.status} while fetching ${url}`); }
+  return response.json();
+}
+
+function buildOrgMeta(list) {
+  const map = new Map();
+  (list || []).forEach(item => {
+    if (item && item.id) { map.set(item.id, item); }
+  });
+  return map;
+}
+
+function buildSeriesAll(rawData) {
+  const groups = d3.group(rawData, d => d.author);
+  const perOrgAll = [];
+  groups.forEach((entries, author) => {
+    const all = entries.map(entry => {
+      const raw = Number(entry[METRIC.key]);
+      return { id: author, date: parseDate(entry.date), total: Number.isFinite(raw) ? raw : 0 };
+    })
+      .filter(p => p.date instanceof Date && !Number.isNaN(p.date.valueOf()))
+      .sort((a, b) => a.date - b.date);
+    if (all.length) { perOrgAll.push({ id: author, all }); }
+  });
+  if (!perOrgAll.length) { return { series: [], timeline: [] }; }
+
+  const allDates = new Set();
+  perOrgAll.forEach(({ all }) => all.forEach(({ date }) => allDates.add(date.getTime())));
+  const weekStepDates = Array.from(allDates).sort((a, b) => a - b).map(t => new Date(t));
+  const dummy0 = new Date(weekStepDates[0].getTime() - 7 * 24 * 60 * 60 * 1000);
+  const timeline = [dummy0, ...weekStepDates];
+
+  const series = perOrgAll.map(({ id, all }) => {
+    const pts = [{ id, date: dummy0, end: 0, delta: 0, index: 0 }];
+    weekStepDates.forEach((d, i) => {
+      const entry = all.find(p => p.date.getTime() === d.getTime());
+      const end = entry ? entry.total : pts[pts.length - 1].end;
+      pts.push({ id, date: d, end, delta: end - pts[pts.length - 1].end, index: i + 1 });
+    });
+    return { id, values: pts, finalValue: pts[pts.length - 1].end };
+  });
+  series.sort((a, b) => (b.finalValue || 0) - (a.finalValue || 0));
+  return { series, timeline };
+}
+
+function parseDate(input) {
+  if (!input) { return null; }
+  const text = String(input).trim();
+  const date = new Date(text.includes("T") ? text : `${text}T00:00:00Z`);
+  return Number.isNaN(date.valueOf()) ? null : date;
+}
+
+function formatValue(value) {
+  if (!Number.isFinite(value)) { return "0"; }
+  const abs = Math.abs(value);
+  if (abs >= 1e9) { return formatShort(value).replace("G", "B"); }
+  if (abs >= 1e3) { return formatShort(value).toUpperCase(); }
+  return formatComma(value);
+}
+
+function getOrgName(id) {
+  const meta = orgMeta.get(id);
+  return meta && meta.name ? meta.name : id;
+}
+
+function getOrgColor(id) {
+  const meta = orgMeta.get(id);
+  return meta && meta.color ? meta.color : colorScale(id);
+}
+
+function getOrgLogo(id) {
+  const meta = orgMeta.get(id);
+  return meta ? meta.logo || null : null;
+}
+
+function render() {
+  if (!chartSeries.length) {
+    svg.selectAll("*").remove();
+    return;
+  }
+  const rect = vizEl.getBoundingClientRect();
+  raceSc = scaleFor(rect.width || 960, rect.height || 560);
+  const width = Math.max(456, rect.width || 960);
+  const toPx = (rect.width || width) / width;
+  raceAxisFont = Math.round(Math.max(10 / toPx, 14 * raceSc));
+  const margin = { top: 32, right: 40, bottom: Math.round(Math.max(60 / toPx, 86 * raceSc)), left: 56 };
+  const height = Math.max(margin.top + margin.bottom + 200, (rect.height || 560) / toPx);
+  const rc = document.getElementById("raceControls");
+  rc.style.left = `${Math.round((margin.left + 12) * toPx)}px`;
+  rc.style.top = `${Math.round((margin.top + 6) * toPx)}px`;
+  svg.attr("viewBox", `0 0 ${width} ${height}`);
+  svg.attr("aria-label", METRIC.label + ", weekly line chart");
+  const defs = svg.selectAll("defs").data([null]).join("defs");
+  const logoClip = defs.selectAll("clipPath#logoCircleClip").data([null]).join("clipPath").attr("id", "logoCircleClip").attr("clipPathUnits", "objectBoundingBox");
+  logoClip.selectAll("circle").data([null]).join("circle").attr("cx", 0.5).attr("cy", 0.5).attr("r", 0.5);
+  const root = svg.selectAll("g.chart-root").data([null]).join("g").attr("class", "chart-root").attr("transform", `translate(${margin.left},${margin.top})`);
+  const xDomain = d3.extent(timelineDates);
+  const valuesFlat = chartSeries.flatMap(s => s.values.map(p => p.end));
+  xScale = d3.scaleUtc().domain(xDomain).range([0, Math.max(120, width - margin.left - margin.right)]);
+  yScale = d3.scaleLinear().domain([0, Math.max(1, d3.max(valuesFlat))]).range([Math.max(120, height - margin.top - margin.bottom), 0]);
+  root.selectAll("g.grid-y").data([null]).join("g").attr("class", "grid-lines grid-y");
+  root.selectAll("g.x-axis-slot").data([null]).join("g").attr("class", "x-axis-slot");
+  root.selectAll("g.y-axis").data([null]).join("g").attr("class", "axis y-axis");
+  lineGenerator = d3.line().defined(p => Number.isFinite(p.end)).x(p => xScale(p.date)).y(p => yScale(p.end));
+  const seriesGroups = root.selectAll("g.series-group").data(chartSeries, d => d.id);
+  const seriesEnter = seriesGroups.enter().append("g").attr("class", "series-group");
+  seriesEnter.append("path").attr("class", "series-line").attr("fill", "none").attr("stroke-width", 2);
+  seriesEnter.append("g").attr("class", "series-dots");
+  const finalNode = seriesEnter.append("g").attr("class", "final-node");
+  finalNode.append("circle").attr("class", "final-outline");
+  finalNode.append("image").attr("class", "final-logo");
+  seriesEnter.merge(seriesGroups).each(function (s) {
+    d3.select(this).select("path.series-line").attr("stroke", getOrgColor(s.id));
+  });
+  seriesGroups.exit().remove();
+  updateFrameRange(currentStart, currentEnd);
+}
+
+function getDateAt(index) {
+  const len = timelineDates.length;
+  const i = Math.floor(index);
+  const t = index - i;
+  const d1 = timelineDates[Math.max(0, Math.min(i, len - 1))];
+  const d2 = timelineDates[Math.max(0, Math.min(i + 1, len - 1))];
+  return new Date(d1.getTime() + (d2.getTime() - d1.getTime()) * t);
+}
+
+function getInterpolatedValue(values, index) {
+  const i = Math.floor(index);
+  const t = index - i;
+  const v1 = values[i] ? values[i].end : 0;
+  const v2 = values[i + 1] ? values[i + 1].end : v1;
+  return v1 + (v2 - v1) * t;
+}
+
+function updateFrameRange(startIndex, endIndex) {
+  if (!chartSeries.length || !timelineDates.length || !xScale || !yScale || !lineGenerator) { return; }
+  const maxIdx = timelineDates.length - 1;
+  currentStart = Math.max(0, Math.min(startIndex, maxIdx));
+  currentEnd = Math.max(currentStart, Math.min(endIndex, maxIdx));
+
+  const root = svg.select("g.chart-root");
+  const innerWidth = xScale.range()[1];
+  const isTinyW = innerWidth < 420;
+  const compact = innerWidth < 720 && !isTinyW;
+  const logoSize = isTinyW ? Math.round(Math.max(14, Math.min(22, innerWidth / 40))) : compact ? Math.round(Math.max(16, Math.min(28, innerWidth / 36))) : Math.round(Math.max(22, Math.min(38, innerWidth / 28)));
+  const r = Math.round(logoSize / 2 + 2);
+  const dotR = isTinyW ? 1.5 : compact ? 2 : 2.5;
+  const domainStartDate = getDateAt(currentStart);
+  const domainEndDate = getDateAt(currentEnd);
+  xScale.domain([domainStartDate, domainEndDate]);
+
+  drawTimeAxis(root, xScale, innerWidth, yScale.range()[0], raceSc, raceAxisFont);
+
+  const adjustedById = new Map();
+  chartSeries.forEach(s => {
+    const segment = [{ index: currentStart, date: domainStartDate, end: getInterpolatedValue(s.values, currentStart), id: s.id, delta: 0 }];
+    for (let i = Math.ceil(currentStart); i <= Math.floor(currentEnd); i++) {
+      if (i > currentStart && i < currentEnd) { segment.push(s.values[i]); }
+    }
+    if (currentEnd > currentStart) {
+      segment.push({ index: currentEnd, date: domainEndDate, end: getInterpolatedValue(s.values, currentEnd), id: s.id, delta: 0, isHead: true });
+    }
+    adjustedById.set(s.id, { adj: segment, last: segment[segment.length - 1] || null });
+  });
+
+  const visibleValues = Array.from(adjustedById.values()).flatMap(({ adj }) => adj.map(v => v.end));
+  yScale.domain([0, Math.max(1, d3.max(visibleValues))]).nice();
+  root.select("g.y-axis").call(d3.axisLeft(yScale).ticks(6).tickFormat(formatValue).tickSizeOuter(0)).select(".domain").remove();
+  const grid = root.select("g.grid-y").call(d3.axisLeft(yScale).ticks(6).tickSize(-innerWidth).tickFormat(""));
+  grid.select(".domain").remove();
+  grid.selectAll("line").attr("stroke", GRID);
+
+  root.selectAll("g.series-group").each(function (series) {
+    const rec = adjustedById.get(series.id) || { adj: [], last: null };
+    d3.select(this).select("path.series-line").attr("d", lineGenerator(rec.adj));
+    const dotData = rec.adj.filter(p => !p.isHead && p.index > 0 && Number.isInteger(p.index));
+    const dotsSel = d3.select(this).select("g.series-dots").selectAll("circle.dot").data(dotData, d => d.date.getTime());
+    dotsSel.enter().append("circle").attr("class", "dot")
+      .attr("fill", getOrgColor(series.id))
+      .attr("stroke", "#fff")
+      .attr("stroke-width", 1)
+      .merge(dotsSel)
+      .attr("r", dotR)
+      .attr("cx", p => xScale(p.date))
+      .attr("cy", p => yScale(p.end))
+      .on("mouseenter", function (event, p) {
+        d3.select(this.parentNode.parentNode).raise();
+        d3.select(this).attr("r", dotR + 3).attr("stroke-width", 2);
+        showTooltip(event, { ...p, seriesId: series.id });
+      })
+      .on("mousemove", (event, p) => moveTooltip(event, { ...p, seriesId: series.id }))
+      .on("mouseleave", function () { d3.select(this).attr("r", dotR).attr("stroke-width", 1); hideTooltip(); });
+    dotsSel.exit().remove();
+
+    const lastPoint = rec.last;
+    const node = d3.select(this).select("g.final-node");
+    if (lastPoint) {
+      const cx = xScale(lastPoint.date);
+      const cy = yScale(lastPoint.end);
+      node.raise();
+      node.style("display", null);
+      node.select("circle.final-outline").attr("cx", cx).attr("cy", cy).attr("r", r)
+        .attr("fill", "#ffffff").attr("stroke", getOrgColor(series.id)).attr("stroke-width", 2);
+      node.select("image.final-logo").attr("href", getOrgLogo(series.id) || "")
+        .attr("x", cx - logoSize / 2).attr("y", cy - logoSize / 2)
+        .attr("width", logoSize).attr("height", logoSize)
+        .attr("preserveAspectRatio", "xMidYMid slice")
+        .attr("clip-path", "url(#logoCircleClip)");
+      const headPoint = series.values[Math.min(Math.round(currentEnd), series.values.length - 1)];
+      node.style("pointer-events", "all")
+        .on("mouseenter", event => showTooltip(event, { ...headPoint, seriesId: series.id }))
+        .on("mousemove", event => moveTooltip(event, { ...headPoint, seriesId: series.id }))
+        .on("mouseleave", hideTooltip);
+    } else {
+      node.style("display", "none");
+    }
+  });
+  dateDisplayEl.textContent = dateFormatter(getDateAt(currentEnd));
+}
+
+function showTooltip(event, point) {
+  tooltip.style("opacity", 1);
+  moveTooltip(event, point);
+}
+
+function moveTooltip(event, point) {
+  const [x, y] = d3.pointer(event, vizEl);
+  tooltip.html(
+    `<span class="t-name">${getOrgName(point.seriesId)}</span>` +
+    `<span class="t-meta">Snapshot ${dateFormatter(point.date)}</span><br>` +
+    `${METRIC.tip}: <span class="t-v">${formatComma(point.end)}</span><br>` +
+    `Change from the week before: <span class="t-v">${formatComma(point.delta)}</span>`
+  );
+  const ttNode = tooltip.node();
+  const ttWidth = ttNode ? ttNode.offsetWidth : 0;
+  tooltip.style("left", `${Math.max(6, x - ttWidth - 14)}px`);
+  tooltip.style("top", `${Math.max(6, y - 28)}px`);
+}
+
+function hideTooltip() { tooltip.style("opacity", 0); }
+
+function setupAnimation(shouldPlay) {
+  if (!timelineDates.length) return;
+  const clampIndex = v => Math.max(0, Math.min(v, timelineDates.length - 1));
+  animDefaultEnd = clampIndex(3);
+  animTargetEnd = clampIndex(timelineDates.length - 1);
+  currentStart = 0;
+  if (shouldPlay) {
+    currentEnd = animDefaultEnd;
+    updateFrameRange(currentStart, currentEnd);
+    startTimer();
+  } else {
+    currentEnd = animTargetEnd;
+    updateFrameRange(currentStart, currentEnd);
+    stopTimer();
+  }
+}
+
+function tick() {
+  const hardStop = Math.min(animTargetEnd, timelineDates.length - 1);
+  if (currentEnd >= hardStop) {
+    stopTimer();
+    isPlayingMode = false;
+    return;
+  }
+  currentStart = 0;
+  currentEnd = Math.min(hardStop, currentEnd + autoStep);
+  updateFrameRange(currentStart, currentEnd);
+}
+
+function startTimer() {
+  stopTimer();
+  autoTimer = window.setInterval(tick, autoDelay);
+  updatePlayButtonText();
+}
+
+function stopTimer() {
+  if (autoTimer) { window.clearInterval(autoTimer); autoTimer = null; }
+  updatePlayButtonText();
+}
+
+function restartTimerIfPlaying() {
+  if (autoTimer) { startTimer(); }
+}
+
+function bindSpeedKeys() {
+  window.addEventListener("keydown", e => {
+    if (e.key === "-" || e.key === "_") { autoDelay = Math.min(DELAY_MAX, autoDelay + 150); restartTimerIfPlaying(); }
+    else if (e.key === "=" || e.key === "+") { autoDelay = Math.max(DELAY_MIN, autoDelay - 120); restartTimerIfPlaying(); }
+    else if (e.key === "[") { autoStep = Math.max(STEP_MIN, autoStep - 1); restartTimerIfPlaying(); }
+    else if (e.key === "]") { autoStep = Math.min(STEP_MAX, autoStep + 1); restartTimerIfPlaying(); }
+  });
+}
+
+if (typeof ResizeObserver !== "undefined") {
+  new ResizeObserver(() => {
+    if (!reposData.length) { return; }
+    if (VIEW === "repos") { renderRepos(); } else { render(); }
+  }).observe(vizEl);
+}
+svg.on("mouseleave", hideTooltip);
+</script>
+</body>
+</html>
