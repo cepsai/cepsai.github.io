@@ -182,6 +182,12 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
       - The fixed "Now 11.5%" mark dims to 25% while it shows, and comes back on mouse leave.
       - Touch: tap the shade to show it, tap anywhere else to hide it.
       - Dots and names sit above the shade, so their tooltips still win.
+  41. Gap labels in score points, added 2026-12-09. The old "11.5%" was the absolute gap times 100. Readers took it as a relative gap, which clashed with "open models are at 85% of the top score".
+      - Every gap value now shows the score difference with three decimals and the word "points" (`ptsFmt`). This replaces `pctFmt` and supersedes the % wording in items 27, 38 and 40.
+      - Hold marks: "Closest 0.017 points" (6 Nov 2025), "Widest 0.129 points" (22 Sep 2026), "Now 0.115 points" (MiniMax M4 0.6417 vs Claude Fable 5.2 0.7562).
+      - "Now" always says "points". Closest and Widest try "points" first at each font size, then "pts". At 390 px Widest reads "Widest 0.129 pts" at 13.5 px. All other hold labels say "points" at 16.5 px, at 1280 and 390.
+      - Hover and live marks say "points". They switch to "pts" only if the label would run past the chart's left or right edge.
+      - Data, score computation, months behind KPI and timing are unchanged. The gap chart is gone since item 32, so it has no axis to change.
 - Known issue: `qwen3-8-max` has `release_date` 2026-05-19 in `config/tracking.json`. The real release is early August 2026. Left as live, for Franri to decide. With August, the May 2026 gap would go from 0.056 to 0.076.
 
 ## Day 10: AI datasets on Hugging Face, running total

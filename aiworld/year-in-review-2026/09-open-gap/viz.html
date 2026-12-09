@@ -552,8 +552,9 @@
         const LABEL_DELAY_MS = 120; // name fades and slides in just after
         const LABEL_MS = 250;
         const popEase = d3.easeBackOut.overshoot(1.6);
-        // Gap in %, as score points times 100 (absolute, not relative), one decimal.
-        const pctFmt = v => `${d3.format('.1f')(v * 100)}%`;
+        // Gap in score points (absolute difference of the two scores), three decimals.
+        // "pts" is the short form, used only where "points" does not fit.
+        const ptsFmt = (v, short) => `${d3.format('.3f')(v)} ${short ? 'pts' : 'points'}`;
         const MARK_FADE_IN_MS = 250;
         const MARK_FADE_OUT_MS = 400;
         const DAYS_PER_MONTH = 30.44;
@@ -924,7 +925,7 @@
                     .attr('text-anchor', 'middle').attr('fill', '#666').attr('font-size', 14)
                     .style('opacity', 0)
             };
-            // Hover and live gap marks: a dotted line broken in the middle by the gap %.
+            // Hover and live gap marks: a dotted line broken in the middle by the gap in points.
             buildGapLine(chartLayers.hoverMark);
             buildGapLine(chartLayers.liveGap);
             // Mouse: hover the shade. Touch: tap the shade, tap anywhere else to hide.
@@ -946,7 +947,7 @@
             let gp = null;
             for (const p of c.gapSeries) { if (p.t <= t) gp = p; else break; }
             if (!gp) { hideHoverGap(); return; }
-            drawGapLine(L.hoverMark, mx, c.y(gp.open.score), c.y(gp.prop.score), pctFmt(gp.gap));
+            drawGapLine(L.hoverMark, mx, c.y(gp.open.score), c.y(gp.prop.score), gp.gap);
             // Dim the fixed "Now" mark while a hover mark shows.
             L.gapMarks.style('opacity', 0.25);
         }
@@ -962,10 +963,14 @@
 
         // Dotted line at x from y1 (open staircase) up to y2 (proprietary staircase), with 6 px
         // end ticks. The label sits in the middle and the line stops 3 px above and below it.
-        function drawGapLine(g, x, y1, y2, label) {
+        function drawGapLine(g, x, y1, y2, gap) {
             const mid = (y1 + y2) / 2;
             g.style('display', null);
-            const text = g.select('.hm-label').attr('x', x).attr('y', mid).text(label);
+            const text = g.select('.hm-label').attr('x', x).attr('y', mid).text(ptsFmt(gap));
+            // Near the chart's left or right edge "points" may clip. Then use "pts".
+            const half0 = text.node().getComputedTextLength() / 2;
+            const w = chartCtx ? chartCtx.innerW : Infinity;
+            if (x - half0 < -MARGIN.left + 2 || x + half0 > w + MARGIN.right - 2) text.text(ptsFmt(gap, true));
             const half = text.node().getBBox().height / 2 + 3;
             const topEnd = Math.min(mid - half, y1), botStart = Math.max(mid + half, y2);
             g.select('.hm-top').attr('x1', x).attr('x2', x).attr('y1', y2).attr('y2', topEnd)
@@ -1623,12 +1628,16 @@
                 g.select('.gap-mark-line').attr('x1', x).attr('x2', x).attr('y1', y1).attr('y2', y2);
                 tick('.gap-mark-top', y2);
                 tick('.gap-mark-bottom', y1);
-                const text = g.select('text').text(`${k.name} ${pctFmt(k.gap)}`);
+                const text = g.select('text');
+                // "Now" always says "points". Closest and Widest may use "pts" if "points" does not fit.
+                const labels = [`${k.name} ${ptsFmt(k.gap)}`];
+                if (k.id !== 'now') labels.push(`${k.name} ${ptsFmt(k.gap, true)}`);
                 const mid = (y1 + y2) / 2;
                 let spot = null;
                 // Full size first. On a crowded plot step down to 13.5 and 11 px before dropping the text.
-                for (const fs of [16.5, 13.5, 11]) {
-                    text.style('font-size', `${fs}px`);
+                for (const fs of [16.5, 13.5, 11]) for (const label of labels) {
+                    if (spot) break;
+                    text.text(label).style('font-size', `${fs}px`);
                     const tw = text.node().getComputedTextLength(), th = Math.round(fs * 1.15);
                     const step = Math.round(fs * 1.2);
                     for (const n of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
@@ -1828,7 +1837,7 @@
             let gp = null;
             if (playing && c.gapSeries) for (const p of c.gapSeries) { if (p.t <= cur) gp = p; else break; }
             if (!gp || markShown) L.liveGap.style('display', 'none');
-            else drawGapLine(L.liveGap, Math.min(curX + 5, c.innerW), c.y(gp.open.score), c.y(gp.prop.score), pctFmt(gp.gap));
+            else drawGapLine(L.liveGap, Math.min(curX + 5, c.innerW), c.y(gp.open.score), c.y(gp.prop.score), gp.gap);
             // Cursor line over the main plot.
             cursorLineEl.hidden = !(playing && c.timeView && c.lineBox);
             if (!cursorLineEl.hidden) {
