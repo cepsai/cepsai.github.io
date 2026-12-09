@@ -121,7 +121,7 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
 ## Day 09: Open-weight models and the gap to the best proprietary models
 
 - Source: AI model leaderboard scatter view "AI Capability over Time", `scatter.html` in the `ai-model-leaderboard` repo at commit `fbf2dbf`. Default view is Overall score, x axis Date, Frontier trend lines, colour by Licensing.
-- Snapshot: 2026-12-07 10:23 UTC. `data/*.json` came from the leaderboard's Firebase RTDB. `processed.json` has 103 rows. Story by Cristina.
+- Snapshot: 2026-12-09 08:50 UTC, refreshed from the first freeze of 2026-12-07 10:23 UTC. `data/*.json` came from the leaderboard's Firebase RTDB. `processed.json` has 104 rows. Story by Cristina.
 - Embed: `09-open-gap/viz.html?controls=0`.
 - Params: `controls=0` hides the score tabs, the axis, trend and colour switches, and the model picker. Without it every control works like the live page.
 - Edits:
@@ -133,6 +133,7 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
   6. Phone fix: the chart stays full height under 640 px. The x axis allows as few as 2 date ticks.
   7. A load error shows in a box at the bottom left.
   8. `os` flag fixed on 2026-12-07, also in the leaderboard repo. `qwen3-max` 1 to 0, since it is API-only.
+  9. Refreshed on 2026-12-09 08:50 UTC, the one exception to "never refresh", approved by Franri because MiniMax M4 joined the leaderboard. New `data/processed.json` (104 rows), `history.json` and `sources.json` from the RTDB. `config/tracking.json` copied from the leaderboard repo at `c331593`, which adds `minimax-m4` (`os` 1, released 2026-12-03). Every score is now the 9 December score.
 - Known issue: `qwen3-8-max` has `release_date` 2026-05-19 in `config/tracking.json`. The real release is early August 2026. Left as live, for Franri to decide. With August, the May 2026 gap would go from 0.056 to 0.076.
 
 ## Day 10: AI datasets on Hugging Face, running total
