@@ -284,6 +284,96 @@
         }
         #container1 { grid-row: 3 !important; grid-column: 1 / span 2 !important; padding: 0 20px; box-sizing: border-box; min-height: 0; }
         #footnote-container { display: none !important; }
+        /* Day 9 animation: #container1 is the positioning box for the Play / KPI overlay and
+           the cursor line. The main plot fills it. */
+        #container1 { position: relative; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+        #container1 .chart-wrapper { flex: 1 1 0; height: auto; min-height: 0; }
+        /* Play / Skip and date, copied from Day 8. */
+        :root {
+            --fs-control: clamp(9px, 1.4vw, 13px);
+        }
+        /* Locked to Overall, Date, Frontier and Licensing. The tabs and switches never show. */
+        #container2 { display: none !important; }
+        /* The model filter button and its panel never show either. */
+        .mfc-bubble, .mfc-panel { display: none !important; }
+        /* Time axis from Day 2 and Day 8: quarter lines, a solid line at each January,
+           a month row and a bolder year row. */
+        .quarter-lines line { stroke: var(--grid); stroke-dasharray: 2, 3; stroke-opacity: 0.6; }
+        .quarter-lines line.year-start { stroke: #cfd2d7; stroke-dasharray: none; stroke-opacity: 1; }
+        .quarter-ticks line { stroke: var(--muted); stroke-width: 1; }
+        .month-axis-label { font-weight: 600; fill: var(--muted); }
+        .year-axis-label { font-weight: 700; fill: var(--muted); }
+        /* Pop-in during the animation scales each dot about its own centre. */
+        .dots circle { transform-box: fill-box; transform-origin: center; }
+        #raceControls {
+            position: absolute;
+            /* Inside the plot area: 36 px in from its left edge and 16 px below its top edge. */
+            top: 44px;
+            left: 136px;
+            display: flex;
+            align-items: center;
+            gap: clamp(8px, 1.2vw, 14px);
+            z-index: 5;
+        }
+        #raceControls[hidden] { display: none; }
+        .play-button:focus-visible { outline: 2px solid rgba(0, 0, 0, 0.5); outline-offset: 1px; }
+        .play-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: clamp(3px, 0.6vh, 6px) clamp(10px, 1.2vw, 14px);
+            font-size: var(--fs-control);
+            font-weight: 600;
+            color: var(--muted);
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .play-button svg { width: 10px; height: 10px; fill: currentColor; }
+        /* Day 9: 1.3x larger and filled with the AIW blue, the dark blue line of Day 2's
+           ?color=aiw palette (--c-curve #1D3F9E). The #raceControls prefix beats theme.css. */
+        :root { --aiw-blue: #1D3F9E; }
+        /* Responsive sizing. Button and KPI scale with the viewport width and reach their
+           1280 px sizes at 1280 px and up. The px maxima are the old 1280 sizes, and the vw
+           values are those sizes divided by 12.8. The minima keep phones readable. */
+        #raceControls .play-button {
+            gap: clamp(4px, 0.625vw, 8px);
+            padding: clamp(4px, 0.625vw, 8px) clamp(9px, 1.4vw, 18px);
+            font-size: clamp(11px, 1.32vw, 16.9px);
+            color: #fff;
+            background: var(--aiw-blue);
+            border: 1px solid var(--aiw-blue);
+        }
+        #raceControls .play-button svg { width: clamp(9px, 1.02vw, 13px); height: clamp(9px, 1.02vw, 13px); fill: #fff; }
+        /* KPI to the right of the button, two lines: "Open Source is" / "4.5 months behind".
+           The words are 0.85x the number. fitKpi() sets the sizes and, on a crowded plot,
+           moves the KPI under the button (#raceControls.kpi-below). */
+        #raceControls { flex-direction: row; align-items: flex-start; gap: clamp(6px, 0.94vw, 12px); }
+        #raceControls.kpi-below { flex-direction: column; gap: 6px; }
+        .kpi {
+            color: var(--aiw-blue); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            line-height: 1; white-space: nowrap; font-weight: 700;
+            /* Base size: 44 px at 1280 px and up, scaling down with the viewport, 15 px at least.
+               fitKpi() only shrinks it further if the block would cover a dot or a name. */
+            --kpi-num: clamp(15px, 3.44vw, 44px);
+        }
+        .kpi-lead, .kpi-unit { font-size: calc(var(--kpi-num) * 0.8075); }
+        .kpi-line { display: flex; align-items: baseline; gap: 0.25em; margin-top: 2px; }
+        /* The number is 1.38x the base size (1.2 then +15%). The words are 0.8075x (0.85 then -5%). */
+        .kpi-value { font-size: calc(var(--kpi-num) * 1.38); font-variant-numeric: tabular-nums; }
+        /* Cursor line over the main plot, top to x axis. */
+        #cursorLine {
+            position: absolute; width: 0; border-left: 1px solid var(--aiw-blue); opacity: 0.5;
+            pointer-events: none; z-index: 1;
+        }
+        #cursorLine[hidden] { display: none; }
+        .gap-mark-label {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            /* The hold marks set their own size inline. The hover and live marks use this. */
+            font-size: clamp(12px, 1.29vw, 16.5px); font-weight: 700; fill: #0f172a;
+            paint-order: stroke; stroke: #fff; stroke-width: 3.5px; stroke-linejoin: round;
+        }
+        #raceControls .play-button:hover { filter: brightness(0.85); }
+        #raceControls .play-button:focus-visible { outline: 2px solid var(--aiw-blue); outline-offset: 2px; }
         /* The live page's phone rules move the chart to row 1 and hide the footer.
            These beat them on specificity, so phones keep the chart in row 3 with the footer. */
         html .viz-grid.display-mode-0 #container1 { grid-row: 3 !important; }
@@ -389,6 +479,14 @@
                     <svg id="chart"></svg>
                 </div>
             </div>
+            <div id="cursorLine" hidden></div>
+            <div id="raceControls">
+                <button type="button" class="play-button" id="playButton"></button>
+                <div id="monthsBehind" class="kpi" aria-live="off">
+                    <div class="kpi-lead">Open Source is</div>
+                    <div class="kpi-line"><span class="kpi-value" id="monthsBehindValue"></span><span class="kpi-unit">months behind</span></div>
+                </div>
+            </div>
         </div>
         <div id="container3" class="container source-container">
             <div class="source-text" id="source-text">Source: <a href="https://lmarena.ai/leaderboard" target="_blank" rel="noopener">LMArena</a>, <a href="https://artificialanalysis.ai/" target="_blank" rel="noopener">Artificial Analysis</a>, <a href="https://livebench.ai/" target="_blank" rel="noopener">LiveBench</a></div>
@@ -426,7 +524,8 @@
         let lineMode = 1; // 0 = regression, 1 = frontier staircase
         let paletteMode = 1;
         // ?view= date (default) | cost — which field the X axis plots
-        let xMode = (new URLSearchParams(location.search).get('view') || 'date').toLowerCase() === 'cost' ? 1 : 0;
+        // Day 9 is locked to the Date axis, so ?view=cost is ignored.
+        let xMode = 0;
         // ?xaxis= log (d3 natural $ ticks, default) | even (evenly-spaced log ticks) | linear (linear positions)
         const xAxisScale = (new URLSearchParams(location.search).get('xaxis') || 'even').toLowerCase();
         let bgColor = '#ffffff';
@@ -437,6 +536,35 @@
         let chartLayers = null;
 
         const TRANSITION_MS = 400;
+        // Plot margins of the main chart.
+        const MARGIN = { top: 28, right: 110, bottom: 60, left: 80 };
+
+        // Day 9 animation. A time cursor runs from the first release date to the snapshot date.
+        // ?animation=0 opens on the final state.
+        const START_PLAYING = new URLSearchParams(location.search).get('animation') !== '0';
+        const DAY_MS = 86400000;
+        const SNAPSHOT_END = Date.UTC(2026, 11, 9);
+        const ANIM_TARGET_MS = 15000;   // total run, holds included
+        const ANIM_HOLD_MS = 1000;      // pause on each key point
+        const ANIM_SLOW_WINDOW = 40 * DAY_MS; // playback slows inside this distance of a key point
+        const ANIM_SLOW_MIN = 0.15;     // speed factor right at a key point
+        const POP_MS = 300;        // dot grows from 0 with a slight overshoot
+        const LABEL_DELAY_MS = 120; // name fades and slides in just after
+        const LABEL_MS = 250;
+        const popEase = d3.easeBackOut.overshoot(1.6);
+        // Gap in %, as score points times 100 (absolute, not relative), one decimal.
+        const pctFmt = v => `${d3.format('.1f')(v * 100)}%`;
+        const MARK_FADE_IN_MS = 250;
+        const MARK_FADE_OUT_MS = 400;
+        const DAYS_PER_MONTH = 30.44;
+        const monthsBehindEl = document.getElementById('monthsBehindValue');
+        const kpiEl = document.getElementById('monthsBehind');
+        const cursorLineEl = document.getElementById('cursorLine');
+        const playButtonEl = document.getElementById('playButton');
+        const raceControlsEl = document.getElementById('raceControls');
+        // cursor is null in the final state. keys are the gap's key points (closest, widest, now).
+        const anim = { cursor: null, start: null, end: SNAPSHOT_END, rafId: null, lastTs: null, hold: null, done: new Set(), appeared: new Map(), marks: new Map(), speed: 1, keys: [] };
+        let chartCtx = null;
         const GEO_TRENDLINE_COLORS = { 'US': '#3b82f6', 'China': '#ef4444', 'France': '#5c5a74' };
 
         const parseNum = LB.util.parseNum;
@@ -467,10 +595,11 @@
                 idToOrg = state.idToOrg;
                 trackingMap = state.trackingMap;
 
-                paletteMode = query.palette;
+                // Locked to Licensing colours and the Overall score, whatever the URL says.
+                paletteMode = 1;
                 rawData.forEach(d => assignColor(d));
 
-                active.question = query.source;
+                active.question = 'ALL';
                 LB.vizControls.setActiveTab(active.question);
                 modeParam = query.bop;
                 bgColor = query.color;
@@ -500,7 +629,7 @@
                                 if (b._rd) return 1;
                                 return (a.name || a.model).localeCompare(b.name || b.model);
                             }),
-                        onChange: () => updateChart()
+                        onChange: () => { stopToFinal(); updateChart(); }
                     });
 
                     const toHide = frontierDefaultHidden();
@@ -508,7 +637,10 @@
                 }
                 renderLegend();
 
+                bindPlayButton();
+                updatePlayButtonText();
                 updateChart();
+                if (START_PLAYING) playAnimation();
                 window.addEventListener('resize', () => {
                     if (resizeTimer) clearTimeout(resizeTimer);
                     resizeTimer = setTimeout(updateChart, 100);
@@ -563,6 +695,7 @@
             LB.vizControls.setupTabs({
                 value: active.question,
                 onChange: question => {
+                    stopToFinal();
                     active.question = question;
                     if (window.ModelFilter) {
                         window.ModelFilter.setHidden(frontierDefaultHidden());
@@ -579,6 +712,7 @@
                 attr: 'data-x',
                 value: xMode,
                 onChange: val => {
+                    stopToFinal();
                     xMode = val;
                     updateChart();
                 }
@@ -591,6 +725,7 @@
                 attr: 'data-line',
                 value: lineMode,
                 onChange: val => {
+                    stopToFinal();
                     lineMode = val;
                     updateChart();
                 }
@@ -603,6 +738,7 @@
                 attr: 'data-palette',
                 value: paletteMode,
                 onChange: val => {
+                    stopToFinal();
                     paletteMode = val;
                     rawData.forEach(d => assignColor(d));
                     if (window.ModelFilter) {
@@ -751,6 +887,8 @@
             const haloMerge = halo.append('feMerge');
             haloMerge.append('feMergeNode').attr('in', 'haloShape');
             haloMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+            // Animation: the staircases are clipped at the time cursor so they grow left to right.
+            const animClipRect = defs.append('clipPath').attr('id', 'anim-clip').append('rect');
             const root = svg.append('g').attr('class', 'plot-area');
             chartLayers = {
                 svgNode: svg.node(),
@@ -758,14 +896,25 @@
                 root,
                 gridY: root.append('g').attr('class', 'axis-grid grid-y'),
                 gridX: root.append('g').attr('class', 'axis-grid grid-x'),
+                timeAxis: root.append('g').attr('class', 'x-axis-slot'),
                 axisX: root.append('g').attr('class', 'axis axis-x'),
                 axisY: root.append('g').attr('class', 'axis axis-y'),
                 quadrant: root.append('g').attr('class', 'quadrant-lines'),
+                // Shade between the two frontier staircases. Same grey as the gap chart fill.
+                gapShade: root.append('path').attr('class', 'gap-shade')
+                    .attr('fill', '#4b5563').attr('fill-opacity', 0.1).attr('stroke', 'none')
+                    .attr('clip-path', 'url(#anim-clip)').style('pointer-events', 'none'),
                 trendlines: root.append('g').attr('class', 'trendlines'),
                 labelLines: root.append('g').attr('class', 'label-lines'),
                 dots: root.append('g').attr('class', 'dots'),
                 untrackedMarks: root.append('g').attr('class', 'untracked-marks'),
+                rings: root.append('g').attr('class', 'key-rings').style('pointer-events', 'none'),
                 labels: root.append('g').attr('class', 'labels'),
+                // Gap marks at the key dates, on top of everything.
+                gapMarks: root.append('g').attr('class', 'gap-marks').style('pointer-events', 'none'),
+                liveGap: root.append('g').attr('class', 'live-gap-mark').style('pointer-events', 'none').style('display', 'none'),
+                hoverMark: root.append('g').attr('class', 'hover-gap-mark').style('pointer-events', 'none').style('display', 'none'),
+                animClipRect,
                 xLabel: svg.append('text').attr('class', 'axis-label x-label').attr('text-anchor', 'middle'),
                 yLabel: svg.append('text').attr('class', 'axis-label y-label').attr('text-anchor', 'middle'),
                 notice: svg.append('text').attr('class', 'notice')
@@ -775,11 +924,71 @@
                     .attr('text-anchor', 'middle').attr('fill', '#666').attr('font-size', 14)
                     .style('opacity', 0)
             };
+            // Hover and live gap marks: a dotted line broken in the middle by the gap %.
+            buildGapLine(chartLayers.hoverMark);
+            buildGapLine(chartLayers.liveGap);
+            // Mouse: hover the shade. Touch: tap the shade, tap anywhere else to hide.
+            // Dots and names sit above the shade, so their tooltips still win.
+            chartLayers.gapShade
+                .on('pointermove', event => showHoverGap(event))
+                .on('pointerleave', event => { if (event.pointerType === 'mouse') hideHoverGap(); })
+                .on('click', event => { event.stopPropagation(); showHoverGap(event); });
+            svg.on('click.hovergap', () => hideHoverGap());
             return chartLayers;
         }
 
+        function showHoverGap(event) {
+            const c = chartCtx;
+            if (!c || !c.timeView || anim.cursor != null || !c.gapSeries || !c.gapSeries.length) return;
+            const L = c.layers;
+            const mx = d3.pointer(event, L.root.node())[0];
+            const t = c.x.invert(mx).getTime();
+            let gp = null;
+            for (const p of c.gapSeries) { if (p.t <= t) gp = p; else break; }
+            if (!gp) { hideHoverGap(); return; }
+            drawGapLine(L.hoverMark, mx, c.y(gp.open.score), c.y(gp.prop.score), pctFmt(gp.gap));
+            // Dim the fixed "Now" mark while a hover mark shows.
+            L.gapMarks.style('opacity', 0.25);
+        }
+
+        // One drawing for the hover and the live gap marks, so they look the same.
+        function buildGapLine(g) {
+            ['hm-top', 'hm-bottom'].forEach(cls => g.append('line').attr('class', cls)
+                .attr('stroke', '#0f172a').attr('stroke-width', 1.5).attr('stroke-dasharray', '2 3'));
+            ['hm-tick-top', 'hm-tick-bottom'].forEach(cls => g.append('line').attr('class', cls)
+                .attr('stroke', '#0f172a').attr('stroke-width', 1.5));
+            g.append('text').attr('class', 'gap-mark-label hm-label').attr('text-anchor', 'middle').attr('dy', '0.35em');
+        }
+
+        // Dotted line at x from y1 (open staircase) up to y2 (proprietary staircase), with 6 px
+        // end ticks. The label sits in the middle and the line stops 3 px above and below it.
+        function drawGapLine(g, x, y1, y2, label) {
+            const mid = (y1 + y2) / 2;
+            g.style('display', null);
+            const text = g.select('.hm-label').attr('x', x).attr('y', mid).text(label);
+            const half = text.node().getBBox().height / 2 + 3;
+            const topEnd = Math.min(mid - half, y1), botStart = Math.max(mid + half, y2);
+            g.select('.hm-top').attr('x1', x).attr('x2', x).attr('y1', y2).attr('y2', topEnd)
+                .style('display', topEnd > y2 ? null : 'none');
+            g.select('.hm-bottom').attr('x1', x).attr('x2', x).attr('y1', botStart).attr('y2', y1)
+                .style('display', y1 > botStart ? null : 'none');
+            g.select('.hm-tick-top').attr('x1', x - 3).attr('x2', x + 3).attr('y1', y2).attr('y2', y2);
+            g.select('.hm-tick-bottom').attr('x1', x - 3).attr('x2', x + 3).attr('y1', y1).attr('y2', y1);
+        }
+
+        function hideHoverGap() {
+            if (!chartLayers) return;
+            chartLayers.hoverMark.style('display', 'none');
+            chartLayers.gapMarks.style('opacity', null);
+        }
+
         function updateChart() {
-            const container = document.getElementById('container1');
+            // The animation, gap shade and gap marks only fit the date axis with the Licensing colours.
+            const timeView = xMode === 0 && paletteMode === 1;
+            raceControlsEl.hidden = !timeView;
+            chartCtx = null;
+            // Measure the wrapper, not #container1, so the svg is drawn at its real size.
+            const container = document.querySelector('#container1 .chart-wrapper-inner');
             const width = container.clientWidth;
             const height = container.clientHeight;
             if (width <= 0 || height <= 0) return;
@@ -807,7 +1016,7 @@
             layers.empty.transition(t).style('opacity', 0);
             layers.root.transition(t).style('opacity', 1);
 
-            const margin = { top: 28, right: 110, bottom: 60, left: 80 };
+            const margin = MARGIN;
             const innerW = Math.max(50, width - margin.left - margin.right);
             const innerH = Math.max(50, height - margin.top - margin.bottom);
 
@@ -879,13 +1088,24 @@
                 setXTicks = ax => ax.ticks(xTickCount, '~r').tickFormat(costFmt);
             }
 
-            layers.gridX.transition(t).call(setXTicks(d3.axisBottom(x)).tickSize(-innerH).tickFormat(''));
-            layers.gridX.selectAll('line').attr('stroke', '#e5e7eb');
-            layers.gridX.select('.domain').attr('stroke', 'none');
+            if (costMode) {
+                layers.timeAxis.selectAll('*').remove();
+                layers.gridX.transition(t).call(setXTicks(d3.axisBottom(x)).tickSize(-innerH).tickFormat(''));
+                layers.gridX.selectAll('line').attr('stroke', '#e5e7eb');
+                layers.gridX.select('.domain').attr('stroke', 'none');
 
-            layers.axisX.transition(t).call(setXTicks(d3.axisBottom(x)));
-            layers.axisX.selectAll('text').attr('font-size', 11).attr('fill', '#374151');
-            layers.axisX.select('.domain').attr('stroke', '#9ca3af');
+                layers.axisX.transition(t).call(setXTicks(d3.axisBottom(x)));
+                layers.axisX.selectAll('text').attr('font-size', 11).attr('fill', '#374151');
+                layers.axisX.select('.domain').attr('stroke', '#9ca3af');
+            } else {
+                // Date axis drawn like Day 2 and Day 8, with month and year rows.
+                // The year row says it all, so the "Released" title is dropped.
+                layers.gridX.selectAll('*').remove();
+                layers.axisX.selectAll('*').remove();
+                layers.xLabel.text('');
+                const sc = timeAxisScale(width, height);
+                drawTimeAxis(layers.timeAxis, x, innerW, innerH, sc, Math.max(10, Math.round(14 * sc)), true);
+            }
 
             layers.axisY.transition(t).call(d3.axisLeft(y).ticks(8).tickFormat(fmt));
             layers.axisY.selectAll('text').attr('font-size', 11).attr('fill', '#374151');
@@ -1119,6 +1339,509 @@
                 .style('opacity', 1);
 
             layers.notice.transition(t).style('opacity', 0);
+
+            chartCtx = { layers, x, y, innerW, innerH, dotR, data, timeView, fmt };
+            const dates = data.filter(d => d.date).map(d => d.date.getTime());
+            anim.start = dates.length ? d3.min(dates) : null;
+            anim.end = Math.max(SNAPSHOT_END, dates.length ? d3.max(dates) : SNAPSHOT_END);
+            const gapSeries = timeView ? computeGapSeries(data) : [];
+            const gapPts = gapExtended(gapSeries, x);
+            // Shade the gap between the staircases from the first date both exist to the end.
+            layers.gapShade.attr('d', gapPts.length
+                ? d3.area().curve(d3.curveStepAfter).x(d => x(new Date(d.t)))
+                    .y0(d => y(d.openScore)).y1(d => y(d.propScore))(gapPts)
+                : null);
+            // Key points of the gap drive the slowdowns, holds and gap marks.
+            anim.keys = timeView ? gapKeyPoints(gapSeries) : [];
+            chartCtx.gapSeries = gapSeries;
+            chartCtx.records = timeView ? frontierRecords(data) : null;
+            const contRect = document.getElementById('container1').getBoundingClientRect();
+            const svgRect = svg.node().getBoundingClientRect();
+            if (timeView) placeProprietaryLabel(chartCtx, labelObjs, svgRect.left - contRect.left, svgRect.top - contRect.top);
+            drawGapMarks(chartCtx, timeView ? labelObjs : null);
+            // Cursor line box, in #container1 coordinates: the main plot, top to x axis.
+            chartCtx.lineBox = timeView ? {
+                left: svgRect.left - contRect.left + MARGIN.left,
+                top: svgRect.top - contRect.top + MARGIN.top,
+                bottom: svgRect.top - contRect.top + MARGIN.top + innerH
+            } : null;
+            if (timeView) fitKpi(chartCtx, labelObjs, svgRect.left - contRect.left, svgRect.top - contRect.top);
+            if (!timeView || anim.start == null) stopToFinal();
+            renderCursor();
+        }
+
+        // Copied from Day 8 (scaleFor) so the axis text matches the other days.
+        function timeAxisScale(width, height) {
+            return Math.max(0.6, Math.min(1, Math.min(width / 1400, height / 780)));
+        }
+
+        // Day 2 / Day 8 time axis: quarter grid lines, a solid line at each January, month row,
+        // bolder year row. withLabels false draws only the lines.
+        function drawTimeAxis(slot, x, innerW, innerH, sc, axisFont, withLabels) {
+            const [d0, d1] = x.domain();
+            const quarters = d3.utcMonth.every(3).range(d3.utcMonth.ceil(d0), new Date(d1.getTime() + 1));
+            const linesG = slot.selectAll('g.quarter-lines').data([null]).join('g').attr('class', 'quarter-lines');
+            linesG.selectAll('line').data(quarters, d => d.getTime()).join('line')
+                .attr('class', d => d.getUTCMonth() === 0 ? 'year-start' : null)
+                .attr('x1', d => x(d)).attr('x2', d => x(d)).attr('y1', 0).attr('y2', innerH);
+            const ticksG = slot.selectAll('g.quarter-ticks').data([null]).join('g').attr('class', 'quarter-ticks');
+            ticksG.selectAll('line').data(withLabels ? quarters : [], d => d.getTime()).join('line')
+                .attr('x1', d => x(d)).attr('x2', d => x(d))
+                .attr('y1', innerH).attr('y2', d => innerH + Math.round((d.getUTCMonth() === 0 ? 10 : 5) * sc));
+            slot.selectAll('line.x-base').data(withLabels ? [null] : []).join('line').attr('class', 'x-base')
+                .attr('x1', 0).attr('x2', innerW).attr('y1', innerH).attr('y2', innerH).attr('stroke', '#cfd2d7');
+
+            const monthY = innerH + Math.round(10 * sc) + axisFont;
+            const gapPx = quarters.length > 1 ? x(quarters[1]) - x(quarters[0]) : innerW;
+            const step = gapPx >= axisFont * 3.4 ? 3 : 6;
+            const months = withLabels ? quarters.filter(d => d.getUTCMonth() % step === 0) : [];
+            slot.selectAll('text.month-axis-label').data(months, d => d.getTime()).join('text')
+                .attr('class', 'month-axis-label').attr('text-anchor', 'middle')
+                .attr('x', d => x(d)).attr('y', monthY).style('font-size', `${axisFont}px`)
+                .text(d3.utcFormat('%b'));
+
+            const yearFont = Math.round(axisFont * 1.3);
+            const years = !withLabels ? [] : d3.range(d0.getUTCFullYear(), d1.getUTCFullYear() + 1).map(yr => {
+                const s = new Date(Math.max(Date.UTC(yr, 0, 1), d0.getTime()));
+                const e = new Date(Math.min(Date.UTC(yr + 1, 0, 1), d1.getTime()));
+                return { yr, mid: (x(s) + x(e)) / 2, width: x(e) - x(s) };
+            }).filter(d => d.width >= yearFont * 2.4);
+            slot.selectAll('text.year-axis-label').data(years, d => d.yr).join('text')
+                .attr('class', 'year-axis-label').attr('text-anchor', 'middle')
+                .attr('x', d => d.mid).attr('y', monthY + Math.round(yearFont * 1.35))
+                .style('font-size', `${yearFont}px`).text(d => d.yr);
+        }
+
+        // Gap = best proprietary score minus best open-weight score, where "best" at a date is
+        // the highest score among plotted models of that licence released on or before it.
+        // This is the height difference between the two frontier staircases.
+        function computeGapSeries(data) {
+            const byDay = d3.groups(data.filter(d => d.date), d => d.date.getTime())
+                .sort((a, b) => a[0] - b[0]);
+            let bestOpen = null, bestProp = null;
+            const out = [];
+            byDay.forEach(([t, models]) => {
+                models.forEach(d => {
+                    if (d.os === 1) { if (!bestOpen || d.score > bestOpen.score) bestOpen = d; }
+                    else if (!bestProp || d.score > bestProp.score) bestProp = d;
+                });
+                if (bestOpen && bestProp) out.push({ t, gap: bestProp.score - bestOpen.score, open: bestOpen, prop: bestProp });
+            });
+            return out;
+        }
+
+        // Running-best records per licence, in release order. A record beats every earlier
+        // model of its licence, so these are the steps of each frontier staircase.
+        function frontierRecords(data) {
+            const sorted = data.filter(d => d.date).slice().sort((a, b) => a.date - b.date || b.score - a.score);
+            const rec = { open: [], prop: [] };
+            sorted.forEach(d => {
+                const list = d.os === 1 ? rec.open : rec.prop;
+                if (!list.length || d.score > list[list.length - 1].score) list.push({ t: d.date.getTime(), score: d.score, model: d.model });
+            });
+            return rec;
+        }
+
+        // Months behind at time t. O = best open score released on or before t. d = the first
+        // date the best proprietary score reached O. Result = (t - d) in months of 30.44 days.
+        // 0 if no proprietary model released by t reached O.
+        function monthsBehindAt(rec, t) {
+            let open = null;
+            for (const r of rec.open) { if (r.t <= t) open = r; else break; }
+            if (!open) return 0;
+            const first = rec.prop.find(r => r.t <= t && r.score >= open.score);
+            if (!first) return 0;
+            return (t - first.t) / DAY_MS / DAYS_PER_MONTH;
+        }
+
+        // Text width of each model name, measured even when the name is hidden.
+        function measureNameWidths(L) {
+            const widths = new Map();
+            L.labels.selectAll('text').each(function (d) {
+                const prev = this.style.display;
+                this.style.display = '';
+                widths.set(d.model, this.getComputedTextLength());
+                this.style.display = prev;
+            });
+            return widths;
+        }
+
+        // Box of a quadrant label in plot coordinates, including any move from placeProprietaryLabel.
+        function quadLabelBox(node) {
+            const b = node.getBBox();
+            const m = node.transform.baseVal.consolidate();
+            const dx = m ? m.matrix.e : 0, dy = m ? m.matrix.f : 0;
+            return { x: b.x + dx, y: b.y + dy, w: b.width, h: b.height };
+        }
+
+        // Move the "Proprietary Models" label next to the proprietary staircase, away from the
+        // Play / KPI block. It scans positions over the plot and keeps the one whose bottom sits
+        // closest above the staircase (at least 14 px clear, so it stays off the line and the
+        // gap shade) without touching a dot, a model name or the Play / KPI block.
+        // The label is moved with a transform. ox, oy = the svg's offset in #container1.
+        function placeProprietaryLabel(c, labelObjs, ox, oy) {
+            const text = c.layers.root.selectAll('text.quad-label').filter(d => d.color === '#ef476f');
+            if (text.empty() || !c.records || !c.records.prop.length) return;
+            text.attr('transform', null);
+            const base = text.node().getBBox();
+            const nameWidth = measureNameWidths(c.layers);
+            const obstacles = [];
+            labelObjs.forEach(o => {
+                obstacles.push({ x: o.lx - 4, y: o.ly - 10, w: (nameWidth.get(o.model) || 0) + 8, h: 20 });
+                obstacles.push({ x: o.x0 - 10, y: o.y0 - 10, w: 20, h: 20 });
+            });
+            // The Play / KPI block, in plot coordinates, with a 16 px margin.
+            const contRect = document.getElementById('container1').getBoundingClientRect();
+            const rc = raceControlsEl.getBoundingClientRect();
+            const px0 = ox + MARGIN.left, py0 = oy + MARGIN.top;
+            obstacles.push({ x: rc.left - contRect.left - px0 - 16, y: rc.top - contRect.top - py0 - 16, w: rc.width + 32, h: rc.height + 32 });
+            const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+            // Pixel height of the proprietary staircase at plot x (no staircase before the first record).
+            const stairY = px => {
+                const t = c.x.invert(px).getTime();
+                let best = null;
+                for (const r of c.records.prop) { if (r.t <= t) best = r; else break; }
+                return best ? c.y(best.score) : Infinity;
+            };
+            const spots = [];
+            for (let fx = 0.15; fx <= 0.7; fx += 0.01) {
+                for (let fy = 0.08; fy <= 0.85; fy += 0.01) {
+                    const dx = fx * c.innerW - (base.x + base.width / 2);
+                    const dy = fy * c.innerH - (base.y + base.height / 2);
+                    const box = { x: base.x + dx, y: base.y + dy, w: base.width, h: base.height };
+                    if (box.x < 4 || box.x + box.w > c.innerW - 4 || box.y < 4) continue;
+                    // The staircase rises left to right, so its highest point under the box is at the right edge.
+                    const clear = Math.min(stairY(box.x), stairY(box.x + box.w)) - (box.y + box.h);
+                    if (clear < 14) continue;
+                    if (obstacles.some(o => overlaps(o, box))) continue;
+                    spots.push({ dx, dy, clear });
+                }
+            }
+            if (!spots.length) return;
+            // Find the tightest spot, then take the spot nearest the point halfway between it and
+            // the default spot (dx = dy = 0), at least 40 px above the staircase.
+            const tight = spots.reduce((a, b) => (b.clear < a.clear ? b : a));
+            const tx = tight.dx / 2, ty = tight.dy / 2;
+            const dist = s => Math.hypot(s.dx - tx, s.dy - ty);
+            const nearest = list => list.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+            const loose = spots.filter(s => s.clear >= 40);
+            const pick = loose.length ? nearest(loose) : tight;
+            text.attr('transform', `translate(${pick.dx.toFixed(1)},${pick.dy.toFixed(1)})`);
+        }
+
+        // Safety net for the KPI ("Open Source is" / "4.5 months behind"). The responsive CSS
+        // base (--kpi-num) sets the size. If that block would cover a dot, a model name or a
+        // quadrant label, this tries it right of the button, then under it, shrinking each
+        // 1 px at a time. The larger result wins.
+        // ox, oy = the svg's offset in #container1.
+        function fitKpi(c, labelObjs, ox, oy) {
+            const cont = document.getElementById('container1');
+            const contRect = cont.getBoundingClientRect();
+            const nameWidth = measureNameWidths(c.layers);
+            const obstacles = [];
+            labelObjs.forEach(o => {
+                obstacles.push({ x: ox + MARGIN.left + o.lx, y: oy + MARGIN.top + o.ly - 8, w: nameWidth.get(o.model) || 0, h: 16 });
+                obstacles.push({ x: ox + MARGIN.left + o.x0 - 7, y: oy + MARGIN.top + o.y0 - 7, w: 14, h: 14 });
+            });
+            c.layers.root.selectAll('text.quad-label').each(function () {
+                const b = quadLabelBox(this);
+                obstacles.push({ x: ox + MARGIN.left + b.x, y: oy + MARGIN.top + b.y, w: b.w, h: b.h });
+            });
+            const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+            // Start from the responsive CSS base (--kpi-num), read back through the words' size.
+            kpiEl.style.removeProperty('--kpi-num');
+            raceControlsEl.classList.remove('kpi-below');
+            const lead = kpiEl.querySelector('.kpi-lead');
+            const start = parseFloat(getComputedStyle(lead).fontSize) / 0.8075;
+            const shown = monthsBehindEl.textContent;
+            monthsBehindEl.textContent = '0.0';
+            const maxRight = cont.clientWidth - 8;
+            const fits = size => {
+                kpiEl.style.setProperty('--kpi-num', `${size}px`);
+                const r = kpiEl.getBoundingClientRect();
+                // Trim the empty line-box space above the caps and below the baseline.
+                const box = { x: r.left - contRect.left, y: r.top - contRect.top + 0.08 * size, w: r.width, h: r.height - 0.16 * size };
+                return box.x + box.w <= maxRight && !obstacles.some(o => overlaps(o, box));
+            };
+            const fitIn = below => {
+                raceControlsEl.classList.toggle('kpi-below', below);
+                let size = start;
+                while (size > 10 && !fits(size)) size--;
+                return size;
+            };
+            const right = fitIn(false);
+            const below = right < start ? fitIn(true) : 0;
+            const useBelow = below > right;
+            raceControlsEl.classList.toggle('kpi-below', useBelow);
+            // Only override the CSS base when the fit had to shrink it.
+            if (!useBelow && right >= start) kpiEl.style.removeProperty('--kpi-num');
+            else kpiEl.style.setProperty('--kpi-num', `${useBelow ? below : right}px`);
+            monthsBehindEl.textContent = shown;
+        }
+
+        // Dotted line in the main chart at each key date, from the open staircase up to the
+        // proprietary one, with end ticks and the gap chart's label beside it. The label tries
+        // spots right and left of the line, then further up or down, and skips any spot that
+        // hits a model name or dot visible at that date. If none fits, the text is dropped.
+        function drawGapMarks(c, labelObjs) {
+            const L = c.layers;
+            const keys = labelObjs ? anim.keys : [];
+            const sel = L.gapMarks.selectAll('g.gap-mark').data(keys, d => d.id).join(enter => {
+                const g = enter.append('g').attr('class', 'gap-mark').style('opacity', 0);
+                g.append('line').attr('class', 'gap-mark-line').attr('stroke', '#0f172a').attr('stroke-width', 1.5)
+                    .attr('stroke-dasharray', '2 3');
+                g.append('line').attr('class', 'gap-mark-top').attr('stroke', '#0f172a').attr('stroke-width', 1.5);
+                g.append('line').attr('class', 'gap-mark-bottom').attr('stroke', '#0f172a').attr('stroke-width', 1.5);
+                g.append('text').attr('class', 'gap-mark-label');
+                return g;
+            });
+            if (!keys.length) return;
+            // Model name boxes from the label layout (final positions), plus dots.
+            const nameWidth = measureNameWidths(L);
+            sel.each(function (k) {
+                const g = d3.select(this);
+                const x = c.x(new Date(k.t));
+                const y1 = c.y(k.openScore), y2 = c.y(k.propScore);
+                const names = [];
+                const obstacles = [];
+                labelObjs.forEach(o => {
+                    if (!o.date || o.date.getTime() > k.t) return;
+                    const nb = { x: o.lx, y: o.ly - 7, w: nameWidth.get(o.model) || 0, h: 14 };
+                    names.push(nb);
+                    obstacles.push(nb);
+                    obstacles.push({ x: o.x0 - 6, y: o.y0 - 6, w: 12, h: 12 });
+                });
+                // The quadrant labels count as obstacles too.
+                L.root.selectAll('text.quad-label').each(function () { obstacles.push(quadLabelBox(this)); });
+                const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                // Short end ticks, left out where they would cross a model name.
+                const tick = (cls, yy) => {
+                    const hit = names.some(n => overlaps(n, { x: x - 3, y: yy - 1, w: 6, h: 2 }));
+                    g.select(cls).style('display', hit ? 'none' : null)
+                        .attr('x1', x - 3).attr('x2', x + 3).attr('y1', yy).attr('y2', yy);
+                };
+                g.select('.gap-mark-line').attr('x1', x).attr('x2', x).attr('y1', y1).attr('y2', y2);
+                tick('.gap-mark-top', y2);
+                tick('.gap-mark-bottom', y1);
+                const text = g.select('text').text(`${k.name} ${pctFmt(k.gap)}`);
+                const mid = (y1 + y2) / 2;
+                let spot = null;
+                // Full size first. On a crowded plot step down to 13.5 and 11 px before dropping the text.
+                for (const fs of [16.5, 13.5, 11]) {
+                    text.style('font-size', `${fs}px`);
+                    const tw = text.node().getComputedTextLength(), th = Math.round(fs * 1.15);
+                    const step = Math.round(fs * 1.2);
+                    for (const n of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
+                        const dy = n * step;
+                        for (const side of [1, -1]) {
+                            const bx = side > 0 ? x + 7 : x - 7 - tw;
+                            const box = { x: bx, y: mid + dy - th / 2, w: tw, h: th };
+                            const inside = box.x >= 0 && box.x + box.w <= c.innerW + MARGIN.right - 4 && box.y >= 0 && box.y + box.h <= c.innerH;
+                            if (inside && !obstacles.some(o => overlaps(o, box))) { spot = { bx, y: mid + dy }; break; }
+                        }
+                        if (spot) break;
+                    }
+                    if (spot) break;
+                }
+                if (spot) text.attr('x', spot.bx).attr('y', spot.y).attr('dy', '0.35em').attr('text-anchor', 'start');
+                else text.text('');
+            });
+        }
+
+        // Gap points for drawing. The last gap holds until the snapshot date.
+        function gapExtended(series, x) {
+            const pts = series.map(d => ({ t: d.t, gap: d.gap, openScore: d.open.score, propScore: d.prop.score }));
+            if (pts.length) {
+                const last = pts[pts.length - 1];
+                pts.push({ ...last, t: Math.min(anim.end, x.domain()[1].getTime()) });
+            }
+            return pts;
+        }
+
+        function gapKeyPoints(series) {
+            if (!series.length) return [];
+            const closest = series.reduce((a, b) => (b.gap < a.gap ? b : a));
+            const widest = series.reduce((a, b) => (b.gap > a.gap ? b : a));
+            const now = series[series.length - 1];
+            const keys = [
+                { id: 'closest', name: 'Closest', p: closest },
+                { id: 'widest', name: 'Widest', p: widest },
+                { id: 'now', name: 'Now', p: now }
+            ];
+            // Drop a key that lands on the same point as an earlier one.
+            const seen = new Set();
+            return keys.filter(k => (seen.has(k.p.t) ? false : seen.add(k.p.t)))
+                .map(k => ({ id: k.id, name: k.name, t: k.p.t, gap: k.p.gap, openModel: k.p.open.model, propModel: k.p.prop.model, openScore: k.p.open.score, propScore: k.p.prop.score }));
+        }
+
+        // ---- Animation ----
+        function bindPlayButton() {
+            playButtonEl.addEventListener('click', () => {
+                if (anim.rafId != null) skipToEnd();
+                else playAnimation();
+            });
+        }
+
+        function updatePlayButtonText() {
+            if (anim.rafId != null) {
+                playButtonEl.innerHTML = '<svg viewBox="0 0 10 10"><path d="M0 0L5 5L0 10Z M5 0L10 5L5 10Z"/></svg>Skip';
+            } else {
+                playButtonEl.innerHTML = '<svg viewBox="0 0 10 10"><path d="M1 0L10 5L1 10Z"/></svg>Play';
+            }
+        }
+
+        // Speed factor at a cursor time: 1 far from key points, easing to ANIM_SLOW_MIN on them.
+        function speedFactor(t) {
+            let f = 1;
+            anim.keys.forEach(k => {
+                const u = Math.min(1, Math.abs(t - k.t) / ANIM_SLOW_WINDOW);
+                f = Math.min(f, ANIM_SLOW_MIN + (1 - ANIM_SLOW_MIN) * u * u * (3 - 2 * u));
+            });
+            return f;
+        }
+
+        // Base speed (ms of data per ms of play) chosen so the whole run takes about ANIM_TARGET_MS.
+        function calibrateSpeed() {
+            const step = DAY_MS / 4;
+            let slowDays = 0;
+            for (let t = anim.start; t < anim.end; t += step) slowDays += step / speedFactor(t);
+            const playMs = Math.max(1000, ANIM_TARGET_MS - anim.keys.length * ANIM_HOLD_MS);
+            anim.speed = slowDays / playMs;
+        }
+
+        function playAnimation() {
+            if (!chartCtx || !chartCtx.timeView || anim.start == null) return;
+            calibrateSpeed();
+            anim.cursor = anim.start;
+            anim.hold = null;
+            anim.done = new Set();
+            anim.appeared = new Map();
+            anim.marks = new Map();
+            anim.lastTs = null;
+            if (anim.rafId != null) cancelAnimationFrame(anim.rafId);
+            anim.rafId = requestAnimationFrame(animFrame);
+            updatePlayButtonText();
+            renderCursor();
+        }
+
+        function animFrame(ts) {
+            const dt = anim.lastTs == null ? 0 : Math.min(50, ts - anim.lastTs);
+            anim.lastTs = ts;
+            if (anim.hold) {
+                // Keep rendering during a hold so dots that just appeared finish popping in.
+                if (ts < anim.hold.until) { renderCursor(); anim.rafId = requestAnimationFrame(animFrame); return; }
+                anim.marks.get(anim.hold.key.id).end = ts;
+                anim.hold = null;
+            } else {
+                const next = anim.cursor + anim.speed * speedFactor(anim.cursor) * dt;
+                const key = anim.keys.find(k => !anim.done.has(k.id) && k.t > anim.cursor - 1 && k.t <= next);
+                if (key) {
+                    anim.cursor = key.t;
+                    anim.done.add(key.id);
+                    anim.hold = { key, until: ts + ANIM_HOLD_MS };
+                    anim.marks.set(key.id, { start: ts, end: null });
+                } else if (next >= anim.end) {
+                    stopToFinal();
+                    renderCursor();
+                    return;
+                } else {
+                    anim.cursor = next;
+                }
+            }
+            renderCursor();
+            anim.rafId = requestAnimationFrame(animFrame);
+        }
+
+        // Stop playback and go to the final state. Does not redraw.
+        function stopToFinal() {
+            if (anim.rafId != null) cancelAnimationFrame(anim.rafId);
+            anim.rafId = null;
+            anim.cursor = null;
+            anim.hold = null;
+            updatePlayButtonText();
+        }
+
+        function skipToEnd() {
+            stopToFinal();
+            renderCursor();
+        }
+
+        // Show the chart as of the cursor. With no cursor, show the final state.
+        function renderCursor() {
+            const c = chartCtx;
+            if (!c) return;
+            const playing = anim.cursor != null;
+            const cur = playing ? anim.cursor : anim.end;
+            const shown = d => !playing || (d.date && d.date.getTime() <= cur);
+            const display = d => (shown(d) ? null : 'none');
+            const hold = playing ? anim.hold : null;
+            const hl = hold ? new Set([hold.key.openModel, hold.key.propModel]) : null;
+            const L = c.layers;
+
+            // Pop-in. Each model's first frame on screen is stored, and its dot scale and
+            // label fade follow from the time since then. Done through CSS transform and
+            // fill-opacity, which the chart's own transitions never touch.
+            const now = performance.now();
+            if (playing) c.data.forEach(d => { if (shown(d) && !anim.appeared.has(d.model)) anim.appeared.set(d.model, now); });
+            const age = d => (playing && anim.appeared.has(d.model) ? now - anim.appeared.get(d.model) : Infinity);
+            const dotScale = d => { const a = age(d); return a >= POP_MS ? null : `scale(${Math.max(0, popEase(a / POP_MS))})`; };
+            const labelIn = d => Math.max(0, Math.min(1, (age(d) - LABEL_DELAY_MS) / LABEL_MS));
+            const dimOf = d => (hl && !hl.has(d.model) ? 0.45 : 1);
+            const opacity = d => { const v = dimOf(d) * labelIn(d); return v >= 1 ? null : v; };
+
+            L.dots.style('pointer-events', playing ? 'none' : null);
+            L.dots.selectAll('circle').style('display', display)
+                .attr('fill-opacity', d => (dimOf(d) < 1 ? dimOf(d) : null))
+                .style('transform', dotScale);
+            L.labels.selectAll('text').style('display', display).attr('fill-opacity', opacity)
+                .style('transform', d => { const p = labelIn(d); return p >= 1 ? null : `translateX(${(-6 * (1 - p)).toFixed(2)}px)`; })
+                .style('font-weight', d => (hl && hl.has(d.model) ? 700 : null));
+            L.labelLines.selectAll('line').style('display', display).attr('stroke-opacity', opacity);
+            L.untrackedMarks.selectAll('text').style('display', display);
+
+            const curX = c.x(new Date(cur));
+            L.trendlines.attr('clip-path', playing ? 'url(#anim-clip)' : null);
+            // The shade takes hover only once the animation is over.
+            L.gapShade.style('pointer-events', playing ? 'none' : 'visiblePainted');
+            if (playing) hideHoverGap();
+            L.animClipRect.attr('x', -20).attr('y', -MARGIN.top).attr('height', c.innerH + MARGIN.top + 20)
+                .attr('width', Math.max(0, curX + 21.5));
+            // Gap marks fade in at their hold and fade out after it. "Now" stays, and the end
+            // state shows only "Now".
+            let markShown = false;
+            L.gapMarks.selectAll('g.gap-mark').style('opacity', k => {
+                if (!playing) return k.id === 'now' ? 1 : 0;
+                const m = anim.marks.get(k.id);
+                if (!m) return 0;
+                const fadeIn = Math.min(1, (now - m.start) / MARK_FADE_IN_MS);
+                let o;
+                if (m.end == null || k.id === 'now') o = fadeIn;
+                else o = Math.max(0, 1 - (now - m.end) / MARK_FADE_OUT_MS);
+                if (o > 0) markShown = true;
+                return o;
+            });
+            monthsBehindEl.textContent = c.records ? d3.format('.1f')(monthsBehindAt(c.records, cur)) : '';
+
+            // Live gap mark at the cursor, 5 px right of the shade's leading edge, drawn like the
+            // hover mark. Hidden while any gap mark shows, so the same number is never on screen
+            // twice. That covers each hold, its fade-out, and the time after "Now" appears.
+            let gp = null;
+            if (playing && c.gapSeries) for (const p of c.gapSeries) { if (p.t <= cur) gp = p; else break; }
+            if (!gp || markShown) L.liveGap.style('display', 'none');
+            else drawGapLine(L.liveGap, Math.min(curX + 5, c.innerW), c.y(gp.open.score), c.y(gp.prop.score), pctFmt(gp.gap));
+            // Cursor line over the main plot.
+            cursorLineEl.hidden = !(playing && c.timeView && c.lineBox);
+            if (!cursorLineEl.hidden) {
+                cursorLineEl.style.left = `${c.lineBox.left + curX - 0.5}px`;
+                cursorLineEl.style.top = `${c.lineBox.top}px`;
+                cursorLineEl.style.height = `${c.lineBox.bottom - c.lineBox.top}px`;
+            }
+
+            const ringData = hl ? c.data.filter(d => hl.has(d.model)) : [];
+            L.rings.selectAll('circle').data(ringData, d => d.model).join('circle')
+                .attr('cx', d => c.x(d.xv)).attr('cy', d => c.y(d.score))
+                .attr('r', c.dotR + 4).attr('fill', 'none')
+                .attr('stroke', d => d.color).attr('stroke-width', 2);
         }
 
         function resolveLabelCollisions(labels, height) {
@@ -1181,6 +1904,7 @@
                 hiddenGeos,
                 geoColors: { US: '#3b82f6', China: '#ef4444', France: '#5c5a74' },
                 onChange: state => {
+                    stopToFinal();
                     activeOsFilter = state.activeOsFilter;
                     hiddenGeos = state.hiddenGeos;
                     updateChart();
