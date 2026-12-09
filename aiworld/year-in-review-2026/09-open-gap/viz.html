@@ -5,7 +5,9 @@
     <meta charset="utf-8">
     <title>AI Capability over Time</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <script>document.documentElement.setAttribute('data-controls', new URLSearchParams(location.search).get('controls') === '0' ? '0' : '1');</script>
+    <script>document.documentElement.setAttribute('data-controls', new URLSearchParams(location.search).get('controls') === '0' ? '0' : '1');
+        // ?banner=1 is the small landing-page card (observatory-site VizPreview). See README item 42.
+        document.documentElement.setAttribute('data-banner', new URLSearchParams(location.search).get('banner') === '1' ? '1' : '0');</script>
     <script src="../shared/d3.v7.min.js"></script>
     <link rel="stylesheet" href="./fa/css/all.min.css">
     <link rel="stylesheet" href="./styles/common.css">
@@ -422,6 +424,19 @@
         html[data-controls="0"] .mfc-bubble,
         html[data-controls="0"] .mfc-panel { display: none !important; }
 
+        /* ?banner=1: the landing-page card. No Play / Skip, no KPI, no source and logo footer.
+           The chart takes the whole frame. JS thins the names and drops the gap labels. */
+        html[data-banner="1"] .viz-grid,
+        html[data-banner="1"] .viz-grid.with-logo,
+        html[data-banner="1"] .viz-grid.display-mode-0 {
+            grid-template-rows: auto auto minmax(0, 1fr) !important;
+            padding-bottom: 0;
+        }
+        /* The .viz-grid prefix beats the .viz-grid.with-logo footer rules above. */
+        html[data-banner="1"] #raceControls,
+        html[data-banner="1"] .viz-grid #container3,
+        html[data-banner="1"] .viz-grid #container4 { display: none !important; }
+
         .viz-error { position: fixed; left: 8px; bottom: 8px; background: #fff; color: #0f172a; border: 1px solid #ccc;
             padding: 8px 12px; font-size: 13px; border-radius: 6px; z-index: 1200; }
     </style>
@@ -537,7 +552,10 @@
 
         const TRANSITION_MS = 400;
         // Plot margins of the main chart.
-        const MARGIN = { top: 28, right: 110, bottom: 60, left: 80 };
+        // ?banner=1 (landing-page card): a small right margin so the plot fills the width.
+        // Names near the right edge flip to the left of their dot instead.
+        const BANNER = document.documentElement.getAttribute('data-banner') === '1';
+        const MARGIN = { top: 28, right: BANNER ? 20 : 110, bottom: 60, left: 80 };
 
         // Day 9 animation. A time cursor runs from the first release date to the snapshot date.
         // ?animation=0 opens on the final state.
@@ -1055,7 +1073,9 @@
             } else {
                 const xExtent = d3.extent(data, d => d.xv);
                 const xPad = Math.max(15 * 86400000, (xExtent[1] - xExtent[0]) * 0.05);
-                const xDomain = [new Date(xExtent[0].getTime() - xPad), new Date(xExtent[1].getTime() + xPad)];
+                // Banner: the right edge is the snapshot date plus 15 days, so no empty months show.
+                const xRight = BANNER ? Math.max(xExtent[1].getTime(), SNAPSHOT_END) + 15 * 86400000 : xExtent[1].getTime() + xPad;
+                const xDomain = [new Date(xExtent[0].getTime() - xPad), new Date(xRight)];
                 x = d3.scaleTime().domain(xDomain).range([0, innerW]);
             }
             const px = d => x(d.xv);
@@ -1173,13 +1193,15 @@
                 .attr('stroke', d => d.color)
                 .style('opacity', 0.85);
 
-            const labelObjs = data.map(d => ({
+            const keepName = BANNER && !costMode ? bannerNameFilter(data) : () => true;
+            const labelObjs = data.filter(keepName).map(d => ({
                 ...d,
                 x0: px(d),
                 y0: y(d.score),
                 lx: px(d) + 8,
                 ly: y(d.score)
             }));
+            if (BANNER) flipNamesAtRightEdge(layers, labelObjs, innerW + margin.right - 2);
             resolveLabelCollisions(labelObjs, innerH);
 
             const dotR = Math.max(3.5, Math.min(6, innerW / 200));
@@ -1189,14 +1211,14 @@
             llSel.exit().transition(t).style('opacity', 0).remove();
             const llEnter = llSel.enter().append('line').attr('class', 'label-line')
                 .attr('x1', d => d.x0).attr('y1', d => d.y0)
-                .attr('x2', d => d.lx - 2).attr('y2', d => d.ly)
+                .attr('x2', labelLineX2).attr('y2', d => d.ly)
                 .attr('stroke', d => d.color)
                 .attr('stroke-width', 0.8)
                 .style('opacity', 0);
             llEnter.merge(llSel)
                 .transition(t)
                 .attr('x1', d => d.x0).attr('y1', d => d.y0)
-                .attr('x2', d => d.lx - 2).attr('y2', d => d.ly)
+                .attr('x2', labelLineX2).attr('y2', d => d.ly)
                 .attr('stroke', d => d.color)
                 .style('opacity', 0.5);
 
@@ -1629,6 +1651,8 @@
                 tick('.gap-mark-top', y2);
                 tick('.gap-mark-bottom', y1);
                 const text = g.select('text');
+                // Banner: the Closest, Widest and Now lines stay, their labels go.
+                if (BANNER) { text.text(''); return; }
                 // "Now" always says "points". Closest and Widest may use "pts" if "points" does not fit.
                 const labels = [`${k.name} ${ptsFmt(k.gap)}`];
                 if (k.id !== 'now') labels.push(`${k.name} ${ptsFmt(k.gap, true)}`);
@@ -1851,6 +1875,35 @@
                 .attr('cx', d => c.x(d.xv)).attr('cy', d => c.y(d.score))
                 .attr('r', c.dotR + 4).attr('fill', 'none')
                 .attr('stroke', d => d.color).attr('stroke-width', 2);
+        }
+
+        // Label line end: the near side of the name.
+        function labelLineX2(d) { return d.flipped ? d.lx + d.flipW + 2 : d.lx - 2; }
+
+        // Banner: about half of the names. Always kept are the first and last step of each
+        // staircase and the closest-gap pair. The rest, in release order, are thinned evenly.
+        function bannerNameFilter(data) {
+            const dated = data.filter(d => d.date).slice().sort((a, b) => a.date - b.date || b.score - a.score);
+            const rec = frontierRecords(dated);
+            const keep = new Set();
+            [rec.open, rec.prop].forEach(list => { if (list.length) { keep.add(list[0].model); keep.add(list[list.length - 1].model); } });
+            const closest = gapKeyPoints(computeGapSeries(dated)).find(k => k.id === 'closest');
+            if (closest) { keep.add(closest.openModel); keep.add(closest.propModel); }
+            const rest = dated.filter(d => !keep.has(d.model));
+            const extra = Math.max(0, Math.round(data.length / 2) - keep.size);
+            // Pick `extra` names spread evenly over the rest, centred in each slice.
+            for (let i = 0; i < extra && rest.length; i++) keep.add(rest[Math.floor((i + 0.5) * rest.length / extra)].model);
+            return d => keep.has(d.model);
+        }
+
+        // Banner: a name that would run past the right edge goes to the left of its dot.
+        function flipNamesAtRightEdge(L, labelObjs, maxX) {
+            const probe = L.labels.append('text').attr('class', 'scatter-label').style('visibility', 'hidden');
+            labelObjs.forEach(o => {
+                const w = probe.text(o.deactivated ? `! ${displayName(o.name)}` : displayName(o.name)).node().getComputedTextLength();
+                if (o.lx + w > maxX) { o.flipped = true; o.flipW = w; o.lx = o.x0 - 8 - w; }
+            });
+            probe.remove();
         }
 
         function resolveLabelCollisions(labels, height) {

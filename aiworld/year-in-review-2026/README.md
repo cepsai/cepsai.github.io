@@ -188,6 +188,14 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
       - "Now" always says "points". Closest and Widest try "points" first at each font size, then "pts". At 390 px Widest reads "Widest 0.129 pts" at 13.5 px. All other hold labels say "points" at 16.5 px, at 1280 and 390.
       - Hover and live marks say "points". They switch to "pts" only if the label would run past the chart's left or right edge.
       - Data, score computation, months behind KPI and timing are unchanged. The gap chart is gone since item 32, so it has no axis to change.
+  42. Banner mode for the landing-page card, added 2026-12-09. Turned on by `?banner=1`.
+      - The card's iframe is always 1200 px wide and shrunk with a CSS scale (observatory-site `VizPreview`). The chart sees about 1200x650 inside a 480x260 card, so no width or height breakpoint can tell the card from the full page.
+      - observatory-site `VizPreview` now adds `banner=1` to the card iframe's URL only. The click-open dialog keeps the plain URL. No other day reads the param.
+      - With `banner=1`, these go: the Play / Skip button and the months-behind KPI, the source and logo footer row, and the labels of the Closest, Widest and Now gap marks. Their dotted lines stay.
+      - About half the names show, 15 of 30, and every dot stays. Always kept are the first and last step of each staircase and the closest-gap pair. That is Nemotron Ultra v1, MiniMax M4, o3, Claude Fable 5.2, Kimi-K2 and Claude Opus 4.1. The rest are thinned evenly in release order (`bannerNameFilter`).
+      - The right margin goes from 110 to 20 px. The x axis ends 15 days after the snapshot date. Names that would run past the right edge sit left of their dot (`flipNamesAtRightEdge`).
+      - The animation still autoplays. The moving gap number at the cursor still shows during play.
+      - Checked at 1200x650 inside a scaled 480x260 iframe. Also checked that the plain URL is unchanged at 1280x800, 1088x600 (dialog size) and 390x844.
 - Known issue: `qwen3-8-max` has `release_date` 2026-05-19 in `config/tracking.json`. The real release is early August 2026. Left as live, for Franri to decide. With August, the May 2026 gap would go from 0.056 to 0.076.
 
 ## Day 10: AI datasets on Hugging Face, running total
