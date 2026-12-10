@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open-weight share of tokens on OpenRouter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+    --fs-slider: clamp(11px, 1.2vw, 13px);
+    --breakpoint-compact: 500px;
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    grid-template-columns: 1fr 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; }
+#container2 {
+    grid-row: 2;
+    grid-column: 1 / span 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 12px;
+    padding: 4px 12px 0;
+    overflow: hidden;
+}
+#container3 { grid-row: 3; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 3; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; }
+.selector-group { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px); padding: clamp(2px, 0.4vw, 4px); max-width: 100%; flex-shrink: 1; min-width: 0; }
+.selector-pill { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.selector-button { position: relative; z-index: 1; border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px); font-size: var(--fs-control); cursor: pointer; transition: color 0.2s ease; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 240px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 2px; }
+#tooltip .t-count { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+#tooltip .t-meta { display: block; margin-top: 1px; }
+#tooltip .t-row { display: flex; justify-content: space-between; gap: 14px; }
+#tooltip .t-v { font-variant-numeric: tabular-nums; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(6px, 1vw, 14px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; max-height: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; cursor: default; }
+.legend-square { flex-shrink: 0; }
+.legend-sep { width: 1px; height: 16px; margin: 0 8px; flex-shrink: 0; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+.grid-lines path { stroke: none; }
+.text-halo { paint-order: stroke; stroke-linejoin: round; }
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; grid-template-columns: 1fr !important; padding-bottom: 0; }
+    #container1 { grid-row: 1 !important; grid-column: 1 !important; }
+    #container2, #container3, #container4 { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #view-switch { display: none !important; }
+#view-switch { position: absolute; z-index: 5; }
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: baseline; }
+.legend-group { font-weight: var(--fw-title); color: var(--ink); padding: 2px 0 2px 6px; }
+.legend-sep { background: var(--rule); }
+.month-axis-label { font-size: var(--fs-small); font-weight: var(--fw-emphasis); fill: var(--muted); }
+.year-axis-label { font-weight: var(--fw-title); fill: var(--ink); }
+.year-line, .focus-line { stroke: var(--faint); stroke-dasharray: var(--grid-dash); pointer-events: none; }
+.focus-line { opacity: 0; }
+.release-org { font-weight: 600; letter-spacing: 0.01em; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.release-model { font-weight: 700; paint-order: stroke; stroke-linejoin: round; pointer-events: none; }
+.on-white, .on-fill { stroke: var(--paper); stroke-width: 3.5px; }
+.release-org.on-white, .release-org.on-fill { stroke-width: 2.8px; }
+.release-model.on-white, .release-model.on-fill { stroke-width: 3.4px; }
+.leader { fill: none; stroke-width: 1.2px; stroke-dasharray: 3 2; stroke-linejoin: round; pointer-events: none; }
+.end-label { fill: var(--ink-2); font-weight: var(--fw-emphasis); }
+.end-label.big { fill: var(--ink); font-weight: var(--fw-title); }
+.end-label.sub { fill: var(--muted); font-weight: var(--fw-regular); }
+.end-rule { stroke: var(--rule); stroke-width: 1px; }
+.brace { fill: none; stroke: var(--ink-2); stroke-width: 1.2px; stroke-linejoin: round; stroke-linecap: round; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Weekly share of tokens on the 50 most used OpenRouter models that went to open-weight models, split by origin, against closed models, from January 2025 to November 2026"></div>
+    <div class="selector-group" id="view-switch" role="group" aria-label="Choose the view">
+      <button type="button" class="selector-button active" data-view="share" aria-pressed="true">Share</button>
+      <button type="button" class="selector-button" data-view="tokens" aria-pressed="false">Tokens</button>
+    </div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://openrouter.ai/data" target="_blank" rel="noopener">OpenRouter</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+const HOUSE = {
+  font: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif',
+  palette: ["#2756d3", "#E53229", "#f59e0b", "#10b981", "#8b5cf6", "#06b6d4", "#f97316"],
+  accent: "#2756d3",
+  accentTint: "#DDE7F9",
+  ink: "#0f172a",
+  ink2: "#333",
+  muted: "#4b5563",
+  faint: "#9ca3af",
+  rule: "#ccc",
+  grid: "#DBDBDB",
+  gridDash: "2 3",
+  paper: "#fff",
+  noData: "#e5e7eb",
+  context: "#e5e7eb",
+  hover: "#0f172a",
+  band: "rgba(15, 23, 42, 0.05)",
+  radiusUi: 6,
+  radiusMark: 0,
+  fw: { regular: 400, emphasis: 600, title: 700 },
+  fs: { floor: 9, small: 11, tick: 11, label: 13, title: 18, tip: 12 },
+  axisFontRange: [9, 13],
+  barLabelRange: [9, 13]
+};
+
+const PARAMS = new URLSearchParams(window.location.search);
+document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+const STATE = { view: PARAMS.get("view") === "tokens" ? "tokens" : "share" };
+const BREAKPOINT_SMALL = 600;
+const DATA_URL = "./data.json";
+
+const SERIES = [
+  { k: "c", name: "Open weights, China", short: "China", color: "#4F73B3", open: true },
+  { k: "u", name: "Open weights, US", short: "US", color: "#ED7677", open: true },
+  { k: "e", name: "Open weights, Europe", short: "Europe", color: "#F6AD69", open: true },
+  { k: "x", name: "Closed", short: "Closed", color: HOUSE.muted, open: false }
+];
+const ORG_NAMES = { minimax: "MiniMax", tencent: "Tencent", "z-ai": "Z.ai", deepseek: "DeepSeek", qwen: "Qwen", xiaomi: "Xiaomi" };
+const ORG_STYLE = {
+  MiniMax: { color: "#F24255", logo: "./logos/minimax.png" },
+  Tencent: { color: "#0053DB", logo: "./logos/tencent.png" },
+  "Z.ai": { color: "#000000", logo: "./logos/zai.png" },
+  DeepSeek: { color: "#003366", logo: "./logos/deepseek.png" },
+  Qwen: { color: "#4841B7", logo: "./logos/qwen.png" },
+  Xiaomi: { color: "#FF6900", logo: "./logos/xiaomi.png" }
+};
+const FORCE_BELOW = new Set(["V4.1 Flash", "Hy3"]);
+const ORG_LINE = 1.12;
+const ORG_BLEND = "#3a4250";
+const KEYS = SERIES.map(s => s.k);
+const BY_KEY = Object.fromEntries(SERIES.map(s => [s.k, s]));
+
+const pct = v => (v * 100).toFixed(v < 0.1 && v > 0 ? 1 : 0) + "%";
+const tril = v => {
+  const t = v / 1e12;
+  return (t >= 10 ? d3.format(",.0f")(t) : t >= 1 ? d3.format(".1f")(t) : d3.format(".2f")(t)) + "T";
+};
+const fmtWeek = d3.utcFormat("%-d %b %Y");
+
+const tooltip = document.createElement("div");
+tooltip.id = "tooltip";
+document.body.appendChild(tooltip);
+
+function positionTooltip(cx, cy) {
+  const r = tooltip.getBoundingClientRect();
+  let left = cx + 14, top = cy - 24;
+  if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+  if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+  if (top < 4) top = 4;
+  tooltip.style.left = Math.max(4, left) + "px";
+  tooltip.style.top = top + "px";
+}
+
+function buildLegend() {
+  const legend = document.getElementById("legend");
+  legend.innerHTML = "";
+  const item = s => {
+    const el = document.createElement("div");
+    el.className = "legend-item";
+    const sq = document.createElement("span");
+    sq.className = "legend-square";
+    sq.style.background = s.color;
+    const label = document.createElement("span");
+    label.textContent = s.short;
+    el.append(sq, label);
+    return el;
+  };
+  const group = document.createElement("div");
+  group.className = "legend-group";
+  group.textContent = "Open weights";
+  legend.appendChild(group);
+  SERIES.filter(s => s.open).forEach(s => legend.appendChild(item(s)));
+  const sep = document.createElement("div");
+  sep.className = "legend-sep";
+  legend.appendChild(sep);
+  SERIES.filter(s => !s.open).forEach(s => legend.appendChild(item(s)));
+}
+
+function positionPill(group) {
+  const pill = group._pill, btn = group.querySelector(".selector-button.active");
+  if (!pill || !btn) return;
+  pill.style.width = btn.offsetWidth + "px";
+  pill.style.height = btn.offsetHeight + "px";
+  pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+}
+
+function initSwitch() {
+  const group = document.getElementById("view-switch");
+  const pill = document.createElement("span");
+  pill.className = "selector-pill";
+  pill.style.transition = "none";
+  group.insertBefore(pill, group.firstChild);
+  group._pill = pill;
+  group.querySelectorAll(".selector-button").forEach(btn => {
+    const on = btn.dataset.view === STATE.view;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.addEventListener("click", () => {
+      if (STATE.view === btn.dataset.view) return;
+      STATE.view = btn.dataset.view;
+      group.querySelectorAll(".selector-button").forEach(b => {
+        const a = b === btn;
+        b.classList.toggle("active", a);
+        b.setAttribute("aria-pressed", String(a));
+      });
+      positionPill(group);
+      render(true);
+    });
+  });
+  positionPill(group);
+  requestAnimationFrame(() => { pill.style.transition = ""; });
+  window.addEventListener("resize", () => { pill.style.transition = "none"; positionPill(group); requestAnimationFrame(() => { pill.style.transition = ""; }); });
+}
+
+function spread(items, lo, hi) {
+  items.sort((a, b) => a.y - b.y);
+  let prev = lo;
+  items.forEach(it => { it.top = Math.max(it.y - it.h / 2, prev); prev = it.top + it.h; });
+  let next = hi;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.top + it.h > next) it.top = next - it.h;
+    next = it.top;
+  }
+  return items;
+}
+
+function bracePath(x0, ya, yb, w) {
+  const m = (ya + yb) / 2;
+  const r = Math.min(w, (yb - ya) / 4);
+  return `M${x0},${ya} Q${x0 + w},${ya} ${x0 + w},${ya + r} L${x0 + w},${m - r} Q${x0 + w},${m} ${x0 + 2 * w},${m}` +
+    ` Q${x0 + w},${m} ${x0 + w},${m + r} L${x0 + w},${yb - r} Q${x0 + w},${yb} ${x0},${yb}`;
+}
+
+let ROWS = [], MARKERS = [];
+const vizContainer = document.getElementById("viz");
+const switchEl = document.getElementById("view-switch");
+
+const MORPH_MS = 1000;
+let PREV_PIX = null;
+let PREV_REL = {};
+
+function render(animate = false) {
+  if (!ROWS.length) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) animate = false;
+  vizContainer.innerHTML = "";
+  tooltip.style.opacity = 0;
+  const rect = vizContainer.getBoundingClientRect();
+  const width = Math.max(320, rect.width);
+  const height = Math.max(220, rect.height);
+  const small = width < BREAKPOINT_SMALL;
+  const share = STATE.view === "share";
+
+  const margin = {
+    top: small ? 10 : 16,
+    right: small ? 76 : 162,
+    bottom: small ? 40 : 56,
+    left: small ? 40 : 76
+  };
+  const innerWidth = Math.max(40, width - margin.left - margin.right);
+  const innerHeight = Math.max(40, height - margin.top - margin.bottom);
+  const axisFont = Math.max(HOUSE.axisFontRange[0], Math.min(HOUSE.axisFontRange[1], innerWidth / 60));
+
+  const blocked = [];
+  if (getComputedStyle(switchEl).display !== "none") {
+    const sw = switchEl.offsetWidth, sh = switchEl.offsetHeight;
+    const sx = Math.max(6, innerWidth * 0.125 - sw / 2), sy = Math.max(6, innerHeight * 0.15 - sh / 2);
+    switchEl.style.left = `${margin.left + sx}px`;
+    switchEl.style.top = `${margin.top + sy}px`;
+    positionPill(switchEl);
+    blocked.push({ x0: sx, x1: sx + sw, y0: sy, y1: sy + sh });
+  }
+
+  const svg = d3.select(vizContainer).append("svg")
+    .attr("width", width).attr("height", height)
+    .attr("viewBox", `0 0 ${width} ${height}`)
+    .style("font-family", HOUSE.font);
+  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const x = d3.scaleUtc().domain([ROWS[0].date, ROWS[ROWS.length - 1].date]).range([0, innerWidth]);
+  const val = (d, k) => share ? d[k] / d.kept : d[k];
+  const yMax = share ? 1 : d3.max(ROWS, d => d.kept);
+  const y = d3.scaleLinear().domain([0, share ? 1 : yMax * 1.05]).nice().range([innerHeight, 0]);
+
+  g.append("g").attr("class", "grid-lines")
+    .call(d3.axisLeft(y).ticks(small ? 4 : 5).tickSize(-innerWidth).tickFormat(""))
+    .select(".domain").remove();
+
+  const stack = d3.stack().keys(KEYS).value((d, k) => val(d, k));
+  const layers = stack(ROWS);
+  // Areas are drawn from pixel arrays so a view switch can morph the old shape into the new one.
+  const pix = layers.map(l => l.map(p => [y(p[0]), y(p[1])]));
+  const pixArea = d3.area().x((d, i) => x(ROWS[i].date)).y0(d => d[0]).y1(d => d[1]).curve(d3.curveMonotoneX);
+  const from = PREV_PIX;
+  const morph = animate && from && from.length === pix.length && from[0].length === pix[0].length;
+  const paths = g.append("g").attr("class", "areas").selectAll("path").data(layers).join("path")
+    .attr("fill", d => BY_KEY[d.key].color)
+    .attr("d", (d, i) => pixArea(morph ? from[i] : pix[i]));
+  if (morph) {
+    // The tween factory runs when the transition starts, after PREV_PIX has moved on, so it reads `from`.
+    paths.transition().duration(MORPH_MS).ease(d3.easeCubicInOut)
+      .attrTween("d", (d, i) => {
+        const interp = d3.interpolate(from[i], pix[i]);
+        return t => pixArea(interp(t));
+      });
+  }
+  PREV_PIX = pix;
+
+  const years = Array.from(new Set(ROWS.map(d => d.date.getUTCFullYear())));
+  years.forEach(yr => {
+    const ys = new Date(Date.UTC(yr, 0, 1));
+    if (ys > x.domain()[0] && ys < x.domain()[1]) {
+      g.append("line").attr("class", "year-line").attr("x1", x(ys)).attr("x2", x(ys)).attr("y1", 0).attr("y2", innerHeight);
+    }
+  });
+
+  g.append("g").attr("class", "axis x-axis").attr("transform", `translate(0,${innerHeight})`)
+    .call(d3.axisBottom(x).ticks(0).tickFormat(() => ""));
+  const lastWeek = ROWS[ROWS.length - 1].week;
+  const months = [];
+  for (let m = d3.utcMonth.floor(lastWeek); m >= x.domain()[0]; m = d3.utcMonth.offset(m, small ? -6 : -3)) months.push(m);
+  g.append("g").selectAll("text").data(months).join("text")
+    .attr("class", "month-axis-label")
+    .attr("x", d => x(d)).attr("y", innerHeight + (small ? 13 : 17))
+    .attr("text-anchor", "middle").style("font-size", `${axisFont}px`)
+    .text(d => d3.utcFormat("%b")(d));
+  const yearFont = Math.max(HOUSE.fs.label, small ? 12 : Math.min(20, innerWidth * 0.025));
+  g.append("g").selectAll("text").data(years.map(yr => {
+    const s = new Date(Math.max(Date.UTC(yr, 0, 1), x.domain()[0]));
+    const e = new Date(Math.min(Date.UTC(yr + 1, 0, 1), x.domain()[1]));
+    return { yr, x: x(new Date((s.getTime() + e.getTime()) / 2)) };
+  })).join("text")
+    .attr("class", "year-axis-label")
+    .attr("x", d => d.x).attr("y", innerHeight + (small ? 32 : 44))
+    .attr("text-anchor", "middle").style("font-size", `${yearFont}px`)
+    .text(d => d.yr);
+
+  const yAxis = g.append("g").attr("class", "axis y-axis")
+    .call(d3.axisLeft(y).ticks(small ? 4 : 5).tickFormat(share ? d3.format(".0%") : v => v === 0 ? "0" : d3.format("~s")(v / 1e12) + "T"));
+  yAxis.selectAll("text").style("font-size", `${axisFont}px`);
+  if (!small) {
+    g.append("text").attr("class", "axis-title")
+      .attr("transform", "rotate(-90)")
+      .attr("x", -innerHeight / 2).attr("y", -margin.left + 16)
+      .attr("text-anchor", "middle")
+      .text(share ? "Share of tokens each week" : "Tokens each week");
+  }
+
+  drawReleases(g, svg.node(), x, y, val, width, height, innerWidth, innerHeight, blocked, morph);
+
+  const last = ROWS[ROWS.length - 1];
+  const lastLayer = Object.fromEntries(layers.map(l => [l.key, l[l.length - 1]]));
+  const openTop = lastLayer.e[1];
+  const lineH = axisFont + 4;
+  const ruleGap = 5;
+  const pct1 = v => (v * 100).toFixed(1) + "%";
+  const fmtV = k => share ? pct1(last[k] / last.kept) : tril(last[k]);
+  const openVal = share ? pct1(last.open / last.kept) : tril(last.open);
+  const subs = small ? [] : SERIES.filter(s => s.open && last[s.k] / last.kept >= 0.02);
+  const bw = 4;
+  const labelX = 4 + bw * 2 + 5;
+  const eg = g.append("g").attr("transform", `translate(${innerWidth},0)`);
+  const bands = [
+    { ya: y(lastLayer.x[1]), yb: y(lastLayer.x[0]) },
+    { ya: y(openTop), yb: y(0) }
+  ];
+  bands.forEach(b => {
+    if (b.yb - b.ya < 8) return;
+    eg.append("path").attr("class", "brace").attr("d", bracePath(4, b.ya + 1, b.yb - 1, bw));
+  });
+  // Each end group: big value, then the band name, then (Open, desktop only) a rule and the origin split.
+  const bigFont = Math.round(small ? axisFont * 1.6 : axisFont * 2.1);
+  const bigH = bigFont * 1.1;
+  const groupLines = (value, name, extra) => {
+    const lines = [{ t: value, c: "big", f: bigFont, h: bigH }, { t: name, c: "", f: Math.round(axisFont * 1.2), h: Math.round(lineH * 1.2) }];
+    if (extra.length) lines.push({ rule: true, h: ruleGap * 2 });
+    return lines.concat(extra.map(s => ({ t: `${s.short} ${fmtV(s.k)}`, c: "sub", f: axisFont, h: lineH })));
+  };
+  const items = [
+    { y: (bands[0].ya + bands[0].yb) / 2, lines: groupLines(fmtV("x"), "Closed", []) },
+    { y: (bands[1].ya + bands[1].yb) / 2, lines: groupLines(openVal, "Open", subs) }
+  ];
+  items.forEach(it => { it.h = d3.sum(it.lines, ln => ln.h); });
+  spread(items, 0, innerHeight);
+  items.forEach(it => {
+    let cy = it.top;
+    it.lines.forEach(ln => {
+      if (ln.rule) {
+        const ry = cy + ln.h / 2;
+        const rw = measureText(svg.node(), it.lines[0].t, bigFont, HOUSE.fw.title);
+        eg.append("line").attr("class", "end-rule").attr("x1", labelX).attr("x2", labelX + rw).attr("y1", ry).attr("y2", ry);
+      } else {
+        eg.append("text").attr("class", `end-label ${ln.c}`)
+          .attr("x", labelX).attr("y", cy + ln.h / 2)
+          .attr("dy", "0.35em")
+          .style("font-size", `${ln.f}px`)
+          .text(ln.t);
+      }
+      cy += ln.h;
+    });
+  });
+
+  if (morph) {
+    // The x axis stays put. Everything that depends on the y scale fades in once the areas have moved.
+    const still = ["areas", "x-axis", "month-axis-label", "year-axis-label", "year-line", "rel-dots", "rel-labels"];
+    g.selectAll(function () { return this.children; })
+      .filter(function () { return !still.some(c => this.classList.contains(c)) && !this.querySelector(".month-axis-label, .year-axis-label"); })
+      .style("opacity", 0)
+      .transition().delay(MORPH_MS * 0.6).duration(300).style("opacity", 1);
+  }
+
+  const focus = g.append("line").attr("class", "focus-line").attr("y1", 0).attr("y2", innerHeight);
+  const bisect = d3.bisector(d => d.date).left;
+  g.append("rect").attr("width", innerWidth).attr("height", innerHeight).attr("fill", "transparent")
+    .on("mousemove touchmove", function (event) {
+      const [mx] = d3.pointer(event, this);
+      const t = x.invert(mx);
+      const i = Math.min(Math.max(bisect(ROWS, t), 1), ROWS.length - 1);
+      const d = t - ROWS[i - 1].date > ROWS[i].date - t ? ROWS[i] : ROWS[i - 1];
+      focus.attr("x1", x(d.date)).attr("x2", x(d.date)).style("opacity", 1);
+      tooltip.innerHTML = tipHtml(d);
+      tooltip.style.opacity = 1;
+      const pt = event.touches ? event.touches[0] : event;
+      positionTooltip(pt.clientX, pt.clientY);
+    })
+    .on("mouseleave touchend", () => { focus.style("opacity", 0); tooltip.style.opacity = 0; });
+}
+
+function measureText(svgNode, text, size, weight) {
+  const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  t.style.fontSize = size + "px";
+  t.style.fontWeight = weight;
+  t.style.fontFamily = HOUSE.font;
+  t.textContent = text;
+  svgNode.appendChild(t);
+  const w = t.getComputedTextLength();
+  t.remove();
+  return w;
+}
+
+function boxesOverlap(a, b, pad) {
+  return a.x0 - pad < b.x1 && a.x1 + pad > b.x0 && a.y0 - pad < b.y1 && a.y1 + pad > b.y0;
+}
+
+function segmentsCross(p1, p2, p3, p4) {
+  const d = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const d1 = d(p3, p4, p1), d2 = d(p3, p4, p2), d3 = d(p1, p2, p3), d4 = d(p1, p2, p4);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+function segHitsBox(s, b) {
+  const sx0 = Math.min(s[0].x, s[1].x), sx1 = Math.max(s[0].x, s[1].x);
+  const sy0 = Math.min(s[0].y, s[1].y), sy1 = Math.max(s[0].y, s[1].y);
+  return sx0 < b.x1 - 1 && sx1 > b.x0 + 1 && sy0 < b.y1 - 1 && sy1 > b.y0 + 1;
+}
+
+function drawReleases(g, svgNode, x, y, val, width, height, innerWidth, innerHeight, blocked, morph) {
+  const share = STATE.view === "share";
+  const sc = Math.max(0.6, Math.min(1, Math.min(width / 1400, height / 780)));
+  const phone = width < BREAKPOINT_SMALL;
+  const orgFont = phone ? 8 : Math.max(9, Math.round(13 * sc));
+  const modelFont = phone ? 9 : Math.max(11, Math.round(16 * sc));
+  const gapX = Math.round(8 * sc);
+  const clear = Math.round(7 * sc);
+  const pad = Math.round(7 * sc);
+  const liftStep = Math.max(6, Math.round(10 * sc));
+  const reachStep = Math.max(8, Math.round(14 * sc));
+  const STEP = 3;
+  const logoR = Math.max(10, modelFont);
+  const logoD = logoR * 2;
+  const blockGap = Math.round(6 * sc);
+  const textH = orgFont * ORG_LINE + modelFont;
+
+  const openVal = d => KEYS.filter(k => BY_KEY[k].open).reduce((s, k) => s + val(d, k), 0);
+  const openAt = date => {
+    const i = Math.min(Math.max(d3.bisector(d => d.date).left(ROWS, date), 1), ROWS.length - 1);
+    const a = ROWS[i - 1], b = ROWS[i];
+    const t = Math.max(0, Math.min(1, (date - a.date) / (b.date - a.date)));
+    return openVal(a) + (openVal(b) - openVal(a)) * t;
+  };
+  const curveY = [];
+  for (let px = 0; px <= innerWidth + STEP; px += STEP) curveY.push(y(openAt(x.invert(Math.min(px, innerWidth)))));
+  const yAtPx = px => curveY[Math.max(0, Math.min(curveY.length - 1, Math.round(px / STEP)))];
+  const maxCurve = (a, b, f) => {
+    let v = f === "min" ? Infinity : -Infinity;
+    for (let px = Math.max(0, a); px <= Math.min(innerWidth, b); px += STEP) v = f === "min" ? Math.min(v, yAtPx(px)) : Math.max(v, yAtPx(px));
+    return v;
+  };
+  const boxFits = b => {
+    if (b.x0 < 0 || b.x1 > innerWidth || b.y0 < 2 || b.y1 > innerHeight - (b.forced ? 1 : 4)) return false;
+    return b.mode === "above" ? maxCurve(b.x0, b.x1, "min") >= b.y1 + clear : maxCurve(b.x0, b.x1, "max") <= b.y0 - (b.forced ? 1 : clear);
+  };
+  const runFits = (xa, xb, yy, above) => above ? maxCurve(Math.min(xa, xb), Math.max(xa, xb), "min") >= yy + clear / 2
+    : maxCurve(Math.min(xa, xb), Math.max(xa, xb), "max") <= yy - clear / 2;
+
+  const placedBoxes = [], placedSegs = [];
+  let relax = false;
+  const segsOk = segs => {
+    for (const s of segs) {
+      if (!relax) for (const t of placedSegs) if (segmentsCross(s[0], s[1], t[0], t[1])) return false;
+      for (const b of placedBoxes) if ((!relax || !b.label) && segHitsBox(s, b)) return false;
+    }
+    return true;
+  };
+
+  const rels = MARKERS.map(m => {
+    const st = ORG_STYLE[m.org] || {};
+    const dotX = x(m.date);
+    return { ...m, dotX, dotY: y(openAt(m.date)), color: st.color || BY_KEY.c.color, logo: st.logo || null, markR: Math.max(4, 6 * sc) };
+  }).filter(r => r.dotX >= 0 && r.dotX <= innerWidth);
+  const fixedBoxes = blocked.concat(rels.map(r => ({ x0: r.dotX - r.markR, x1: r.dotX + r.markR, y0: r.dotY - r.markR, y1: r.dotY + r.markR })));
+
+  function leader(r, b) {
+    const up = b.mode === "above";
+    const start = { x: r.dotX, y: up ? r.dotY - r.markR - 2 : r.dotY + r.markR + 2 };
+    const corner = { x: r.dotX, y: b.cornerY };
+    const end = { x: b.side > 0 ? b.x0 - 3 : b.x1 + 3, y: b.cornerY };
+    return [[start, corner], [corner, end]];
+  }
+
+  function candidates(r, w, h, withLogo) {
+    const out = [];
+    const midText = (withLogo ? logoD + blockGap : 0) + textH / 2;
+    ["above", "fill"].forEach(mode => [1, -1].forEach(side => {
+      for (let k = 0; k < 14; k++) {
+        const reach = gapX + k * reachStep;
+        for (let L = Math.round(14 * sc); L < innerHeight; L += liftStep) {
+          const cornerY = mode === "above" ? r.dotY - L : r.dotY + L;
+          const y0 = cornerY - midText;
+          const x0 = side > 0 ? r.dotX + reach : r.dotX - reach - w;
+          out.push({ x0, x1: x0 + w, y0, y1: y0 + h, cornerY, side, mode,
+            cost: L + reach * 1.2 + (side > 0 ? 60 : 0) + (mode === "fill" ? 2000 : 0) });
+        }
+      }
+    }));
+    return out.sort((a, b) => a.cost - b.cost);
+  }
+
+  function place(r, withLogo, allowFill, noForce) {
+    const textW = Math.max(measureText(svgNode, r.model, modelFont, 700), measureText(svgNode, r.org, orgFont, 600));
+    const w = withLogo ? Math.max(textW, logoD) : textW;
+    const h = (withLogo ? logoD + blockGap : 0) + textH;
+    const forced = !noForce && FORCE_BELOW.has(r.model);
+    let cands = candidates(r, w, h, withLogo);
+    if (forced) {
+      cands = cands.filter(b => b.mode === "fill")
+        .map(b => ({ ...b, forced: true }));
+    }
+    for (const b of cands) {
+      if (b.mode === "fill" && !allowFill && !forced) continue;
+      if (!boxFits(b)) continue;
+      if (placedBoxes.some(p => boxesOverlap(b, p, pad))) continue;
+      const end = b.side > 0 ? b.x0 - 3 : b.x1 + 3;
+      if (!runFits(r.dotX, end, b.cornerY, b.mode === "above")) continue;
+      const segs = leader(r, b);
+      if (!segsOk(segs)) continue;
+      placedBoxes.push({ ...b, label: true });
+      segs.forEach(s => placedSegs.push(s));
+      return { box: b, segs, withLogo };
+    }
+    return forced ? place(r, withLogo, allowFill, true) : null;
+  }
+
+  const orders = [
+    rels.slice().sort((a, b) => a.dotX - b.dotX),
+    rels.slice().sort((a, b) => a.dotY - b.dotY),
+    rels.slice().sort((a, b) => b.dotX - a.dotX)
+  ];
+  let seed = 7;
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 40; n++) {
+    const o = rels.slice();
+    for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+    orders.push(o);
+  }
+  const useLogos = width >= BREAKPOINT_SMALL;
+  rels.forEach(r => { if (!useLogos) r.logo = null; });
+  let unplaced = [];
+  const placeAll = (order, pass) => {
+    placedBoxes.length = 0;
+    fixedBoxes.forEach(b => placedBoxes.push(b));
+    placedSegs.length = 0;
+    unplaced = [];
+    order.forEach(r => {
+      relax = false;
+      r.res = place(r, !!r.logo, false);
+      if (!r.res && pass >= 1) {
+        relax = true;
+        r.res = place(r, !!r.logo, false);
+        relax = false;
+      }
+      if (!r.res && pass >= 2) r.res = place(r, !!r.logo, true);
+      if (!r.res && pass >= 3) {
+        relax = true;
+        r.res = place(r, !!r.logo, false) || place(r, !!r.logo, true) || (r.logo ? place(r, false, true) : null);
+        relax = false;
+      }
+      if (!r.res) unplaced.push(r.model);
+    });
+    return !unplaced.length;
+  };
+  const fillCount = () => rels.filter(r => r.res && r.res.box.mode === "fill").length;
+  if (!orders.some(order => placeAll(order, 0)) && !orders.some(order => placeAll(order, 1))) {
+    let best = null, bestFill = Infinity;
+    orders.forEach(order => {
+      if (placeAll(order, 2) && fillCount() < bestFill) { best = order; bestFill = fillCount(); }
+    });
+    if (best) placeAll(best, 2);
+    else orders.some(order => placeAll(order, 3));
+  }
+
+  // Leaders fade in after a view switch. Dots ride the curve and each label glides from its old spot.
+  const releasesG = g.append("g").attr("class", "rel-leaders");
+  const dotsG = g.append("g").attr("class", "rel-dots");
+  const labelsG = g.append("g").attr("class", "rel-labels");
+  const defs = g.append("defs");
+  const leaderPath = segs => `M${segs[0][0].x},${segs[0][0].y}` + segs.map(s => ` L${s[1].x},${s[1].y}`).join("");
+  const prev = morph ? PREV_REL : {};
+  const next = {};
+  const glide = sel => sel.transition().duration(MORPH_MS).ease(d3.easeCubicInOut);
+  rels.forEach((r, i) => {
+    const before = prev[r.model];
+    const dot = dotsG.append("circle").attr("cx", r.dotX).attr("cy", before ? before.dotY : r.dotY).attr("r", r.markR)
+      .attr("fill", r.color).attr("stroke", HOUSE.paper).attr("stroke-width", 2);
+    if (before) glide(dot).attr("cy", r.dotY);
+    next[r.model] = { dotY: r.dotY };
+    if (!r.res) return;
+    const { box, segs, withLogo } = r.res;
+    next[r.model].bx = box.x0;
+    next[r.model].by = box.y0;
+    const logosG = labelsG.append("g");
+    if (before && before.bx !== undefined) {
+      logosG.attr("transform", `translate(${before.bx - box.x0},${before.by - box.y0})`);
+      glide(logosG).attr("transform", "translate(0,0)");
+    } else if (morph) {
+      logosG.style("opacity", 0).transition().delay(MORPH_MS * 0.6).duration(300).style("opacity", 1);
+    }
+    const onFill = box.mode === "fill";
+    const cls = onFill ? "on-fill" : "on-white";
+    const tx = box.side < 0 ? box.x1 : box.x0;
+    const anchor = box.side < 0 ? "end" : "start";
+    const textTop = box.y0 + (withLogo ? logoD + blockGap : 0);
+    releasesG.append("path").attr("class", "leader")
+      .attr("stroke", onFill ? HOUSE.ink : share ? HOUSE.rule : HOUSE.faint)
+      .attr("d", leaderPath(segs));
+    if (withLogo) {
+      const cx = box.side < 0 ? box.x1 - logoR : box.x0 + logoR, cy = box.y0 + logoR;
+      const clipId = `logo-clip-${STATE.view}-${i}`;
+      defs.append("clipPath").attr("id", clipId)
+        .append("circle").attr("cx", cx).attr("cy", cy).attr("r", logoR - 2);
+      logosG.append("circle").attr("cx", cx).attr("cy", cy).attr("r", logoR - 1).attr("fill", HOUSE.paper);
+      logosG.append("image").attr("href", r.logo)
+        .attr("x", cx - (logoR - 2)).attr("y", cy - (logoR - 2))
+        .attr("width", (logoR - 2) * 2).attr("height", (logoR - 2) * 2)
+        .attr("preserveAspectRatio", "xMidYMid slice")
+        .attr("clip-path", `url(#${clipId})`);
+      logosG.append("circle").attr("cx", cx).attr("cy", cy).attr("r", logoR - 1)
+        .attr("fill", "none").attr("stroke", r.color).attr("stroke-width", 2.4);
+      logosG.append("circle").attr("cx", cx).attr("cy", cy).attr("r", logoR + 0.6)
+        .attr("fill", "none").attr("stroke", HOUSE.paper).attr("stroke-width", 1.6);
+    }
+    logosG.append("text").attr("class", `release-org ${cls}`)
+      .attr("x", tx).attr("y", textTop + orgFont).attr("text-anchor", anchor)
+      .attr("fill", d3.interpolateLab(r.color, ORG_BLEND)(0.42))
+      .style("font-size", `${orgFont}px`).text(r.org);
+    logosG.append("text").attr("class", `release-model ${cls}`)
+      .attr("x", tx).attr("y", box.y1 - 1).attr("text-anchor", anchor).attr("fill", r.color)
+      .style("font-size", `${modelFont}px`).text(r.model);
+  });
+  PREV_REL = next;
+  if (unplaced.length) console.warn("unplaced", STATE.view, unplaced);
+}
+
+function tipHtml(d) {
+  const share = STATE.view === "share";
+  const v = k => share ? pct(d[k] / d.kept) : tril(d[k]);
+  const head = `<span class="t-name">Week of ${fmtWeek(d.week)}</span>` +
+    `<span class="t-count">${share ? pct(d.open / d.kept) : tril(d.open)} open weights</span>`;
+  const rows = SERIES.slice().reverse().map(s =>
+    `<div class="t-row"><span><span class="t-sw" style="background:${s.color}"></span>${s.name}</span><span class="t-v">${v(s.k)}</span></div>`).join("");
+  return head + rows + `<span class="t-meta">${tril(d.kept)} tokens in the week</span>`;
+}
+
+let resizeTimer;
+// Redraw only when the box really changed size. Clearing the svg on a view switch also fires the
+// observer, and an unconditional redraw there would cut the morph short.
+let lastSize = "";
+function renderIfResized() {
+  const r = vizContainer.getBoundingClientRect();
+  const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+  if (size === lastSize) return;
+  lastSize = size;
+  render();
+}
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderIfResized, 120); });
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderIfResized, 120); }).observe(vizContainer);
+
+buildLegend();
+initSwitch();
+
+fetch(DATA_URL).then(r => r.json()).then(data => {
+  ROWS = data.weeks.map(w => {
+    const week = new Date(w.w + "T00:00:00Z");
+    const row = { week, date: d3.utcHour.offset(week, 84) };
+    KEYS.forEach(k => { row[k] = w[k]; });
+    row.open = w.c + w.u + w.e;
+    row.kept = KEYS.reduce((s, k) => s + w[k], 0);
+    return row;
+  });
+  MARKERS = data.markers.map(m => {
+    const orgKey = m.slug.split("/")[0];
+    const org = ORG_NAMES[orgKey] || orgKey;
+    return { org, model: m.label.replace(org + " ", ""), date: new Date(m.date + "T12:00:00Z") };
+  });
+  render();
+});
+</script>
+</body>
+</html>
