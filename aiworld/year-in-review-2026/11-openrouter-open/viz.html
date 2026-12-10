@@ -69,6 +69,12 @@ a .logo, .logo a { cursor: pointer; }
 <link rel="stylesheet" href="../shared/theme.css">
 <style>
 html[data-controls="0"] #view-switch { display: none !important; }
+/* ?banner=1 is the landing-page card (observatory-site VizPreview), which takes no clicks.
+   No switch, no source and logo footer. The legend stays. */
+html[data-banner="1"] #view-switch,
+html[data-banner="1"] .viz-grid #container3,
+html[data-banner="1"] .viz-grid #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
 #view-switch { position: absolute; z-index: 5; }
 #tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: baseline; }
 .legend-group { font-weight: var(--fw-title); color: var(--ink); padding: 2px 0 2px 6px; }
@@ -137,6 +143,7 @@ const HOUSE = {
 
 const PARAMS = new URLSearchParams(window.location.search);
 document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
 const STATE = { view: PARAMS.get("view") === "tokens" ? "tokens" : "share" };
 const BREAKPOINT_SMALL = 600;
 const DATA_URL = "./data.json";
@@ -498,10 +505,14 @@ function drawReleases(g, svgNode, x, y, val, width, height, innerWidth, innerHei
   const liftStep = Math.max(6, Math.round(10 * sc));
   const reachStep = Math.max(8, Math.round(14 * sc));
   const STEP = 3;
+  // Smallest gap between a dot and its label, before scaling. Raised from 14 so labels clear the curve.
+  const MIN_LIFT = 64;
   const logoR = Math.max(10, modelFont);
   const logoD = logoR * 2;
-  const blockGap = Math.round(6 * sc);
-  const textH = orgFont * ORG_LINE + modelFont;
+  // The landing card (banner=1) shows only the logos, so the label box is just the logo disc.
+  const BANNER = document.documentElement.getAttribute("data-banner") === "1";
+  const blockGap = BANNER ? 0 : Math.round(6 * sc);
+  const textH = BANNER ? 0 : orgFont * ORG_LINE + modelFont;
 
   const openVal = d => KEYS.filter(k => BY_KEY[k].open).reduce((s, k) => s + val(d, k), 0);
   const openAt = date => {
@@ -556,7 +567,7 @@ function drawReleases(g, svgNode, x, y, val, width, height, innerWidth, innerHei
     ["above", "fill"].forEach(mode => [1, -1].forEach(side => {
       for (let k = 0; k < 14; k++) {
         const reach = gapX + k * reachStep;
-        for (let L = Math.round(14 * sc); L < innerHeight; L += liftStep) {
+        for (let L = Math.round(MIN_LIFT * sc); L < innerHeight; L += liftStep) {
           const cornerY = mode === "above" ? r.dotY - L : r.dotY + L;
           const y0 = cornerY - midText;
           const x0 = side > 0 ? r.dotX + reach : r.dotX - reach - w;
@@ -569,7 +580,7 @@ function drawReleases(g, svgNode, x, y, val, width, height, innerWidth, innerHei
   }
 
   function place(r, withLogo, allowFill, noForce) {
-    const textW = Math.max(measureText(svgNode, r.model, modelFont, 700), measureText(svgNode, r.org, orgFont, 600));
+    const textW = BANNER ? 0 : Math.max(measureText(svgNode, r.model, modelFont, 700), measureText(svgNode, r.org, orgFont, 600));
     const w = withLogo ? Math.max(textW, logoD) : textW;
     const h = (withLogo ? logoD + blockGap : 0) + textH;
     const forced = !noForce && FORCE_BELOW.has(r.model);
@@ -672,9 +683,13 @@ function drawReleases(g, svgNode, x, y, val, width, height, innerWidth, innerHei
     const tx = box.side < 0 ? box.x1 : box.x0;
     const anchor = box.side < 0 ? "end" : "start";
     const textTop = box.y0 + (withLogo ? logoD + blockGap : 0);
-    releasesG.append("path").attr("class", "leader")
-      .attr("stroke", onFill ? HOUSE.ink : share ? HOUSE.rule : HOUSE.faint)
-      .attr("d", leaderPath(segs));
+    // On the card a logo often sits right by its dot. A leader that short reads as a stray mark, so drop it.
+    const leaderLen = d3.sum(segs, s => Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y));
+    if (!(BANNER && leaderLen < 14)) {
+      releasesG.append("path").attr("class", "leader")
+        .attr("stroke", onFill ? HOUSE.ink : share ? HOUSE.rule : HOUSE.faint)
+        .attr("d", leaderPath(segs));
+    }
     if (withLogo) {
       const cx = box.side < 0 ? box.x1 - logoR : box.x0 + logoR, cy = box.y0 + logoR;
       const clipId = `logo-clip-${STATE.view}-${i}`;
@@ -691,6 +706,7 @@ function drawReleases(g, svgNode, x, y, val, width, height, innerWidth, innerHei
       logosG.append("circle").attr("cx", cx).attr("cy", cy).attr("r", logoR + 0.6)
         .attr("fill", "none").attr("stroke", HOUSE.paper).attr("stroke-width", 1.6);
     }
+    if (BANNER) return;
     logosG.append("text").attr("class", `release-org ${cls}`)
       .attr("x", tx).attr("y", textTop + orgFont).attr("text-anchor", anchor)
       .attr("fill", d3.interpolateLab(r.color, ORG_BLEND)(0.42))
