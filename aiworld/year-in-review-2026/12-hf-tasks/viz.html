@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hugging Face tasks by year, ranked by model repos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    grid-template-columns: 1fr auto 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 3; overflow: hidden; min-height: 0; position: relative; }
+#container2 { grid-row: 2; grid-column: 1 / span 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 4px 12px 0; overflow: hidden; }
+#container3 { grid-row: 3; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container-switch { grid-row: 3; grid-column: 2; display: flex; align-items: center; justify-content: center; min-width: 0; }
+#container4 { grid-row: 3; grid-column: 3; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.selector-group { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px); padding: clamp(2px, 0.4vw, 4px); max-width: 100%; flex-shrink: 1; min-width: 0; }
+.selector-pill { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.selector-button { position: relative; z-index: 1; border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px); font-size: var(--fs-control); cursor: pointer; transition: color 0.2s ease; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 240px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 2px; }
+#tooltip .t-group { display: block; color: var(--muted); font-size: var(--fs-tip-meta); margin-bottom: 1px; }
+#tooltip .t-name { margin-bottom: 4px; }
+#tooltip .t-row { display: grid; grid-template-columns: 1fr 34px 56px; gap: 8px; font-variant-numeric: tabular-nums; }
+#tooltip .t-rank { color: var(--muted); text-align: right; }
+#tooltip .t-v { font-variant-numeric: tabular-nums; text-align: right; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; cursor: pointer; transition: opacity 0.15s ease; }
+.legend-item.dim { opacity: 0.35; }
+.legend-square { flex-shrink: 0; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding: 0 8px; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; grid-template-columns: 1fr !important; padding-bottom: 0; }
+    #container1 { grid-row: 1 !important; grid-column: 1 !important; }
+    #container2, #container3, #container4, #container-switch { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #container-switch { display: none !important; }
+html[data-banner="1"] #container-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+#container-switch { gap: clamp(8px, 2vw, 24px); }
+.likes-control { display: flex; align-items: center; gap: 8px; font-size: var(--fs-control); white-space: nowrap; }
+.likes-track { position: relative; display: flex; align-items: center; width: clamp(70px, 12vw, 140px); height: 22px; }
+.likes-track .slider-track-bg { position: absolute; left: 0; right: 0; top: 50%; height: 6px; transform: translateY(-50%); }
+.likes-value { min-width: 2.2em; font-weight: var(--fw-emphasis); font-variant-numeric: tabular-nums; color: var(--ink); }
+.year-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 0; background: transparent; outline: none; cursor: pointer; position: relative; z-index: 1; }
+.year-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; cursor: pointer; }
+.year-slider::-moz-range-thumb { width: 12px; height: 12px; cursor: pointer; }
+.year-slider:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
+@media (max-width: 600px) {
+  .likes-control .control-label { display: none; }
+  .likes-track { width: 64px; }
+}
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.year-label { font-weight: var(--fw-title); fill: var(--ink); }
+.caption { fill: var(--muted); font-weight: var(--fw-emphasis); }
+.year-line { stroke: var(--grid); stroke-dasharray: var(--grid-dash); }
+.year-rule { stroke: var(--rule); stroke-width: 1px; shape-rendering: crispEdges; }
+.task { transition: opacity 0.15s ease; cursor: pointer; }
+.seg { fill: none; stroke-linecap: round; }
+.seg.off { stroke-dasharray: 3 3; }
+.hit { fill: none; stroke: transparent; }
+.hit-dot { fill: transparent; stroke: none; }
+.casing { pointer-events: none; }
+.task-label { fill: var(--ink-2); font-weight: var(--fw-emphasis); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; }
+.cell-num { fill: #fff; font-weight: var(--fw-title); font-variant-numeric: tabular-nums; pointer-events: none; }
+svg.story .task { opacity: 0.35; }
+svg.story .task.hl { opacity: 1; }
+svg.story .task.hl .seg:not(.off) { stroke-width: 4.5px; }
+svg.story .task.hl .casing { stroke-width: 7.5px; }
+svg.story .task.hl .task-label { fill: var(--ink); font-weight: var(--fw-title); }
+svg.has-focus .task { opacity: 0.1; }
+svg.has-focus .task.focus { opacity: 1; }
+svg.has-focus .task.focus .task-label { fill: var(--ink); font-weight: var(--fw-title); }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Bump chart of Hugging Face model tasks ranked by model repos created each year, 2023 to 2026, with a minimum like count"></div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/datasets/hfmlsoc/hub_weekly_snapshots" target="_blank" rel="noopener">Hugging Face</a></div>
+  </div>
+  <div id="container-switch" class="container">
+    <div class="selector-group" id="view-switch" role="group" aria-label="Choose how many tasks to show">
+      <button type="button" class="selector-button" data-mode="10" aria-pressed="false">Top 10</button>
+      <button type="button" class="selector-button" data-mode="30" aria-pressed="true">Top 30</button>
+      <button type="button" class="selector-button" data-mode="all" aria-pressed="false">All tasks</button>
+    </div>
+    <label class="likes-control" for="likes-slider">
+      <span class="control-label">Min. likes</span>
+      <span class="likes-track">
+        <span class="slider-track-bg"></span>
+        <input type="range" id="likes-slider" class="year-slider" min="0" max="6" step="1" value="0" aria-label="Minimum likes per model repo">
+      </span>
+      <span class="likes-value" id="likes-value">0</span>
+    </label>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+const HOUSE = {
+  font: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif',
+  muted: "#4b5563",
+  paper: "#fff"
+};
+
+const PARAMS = new URLSearchParams(window.location.search);
+// highlight=<label>,<label> picks the story tasks, highlight=0 turns it off.
+const HIGHLIGHT_DEFAULT = "Text Generation,Image-Text-to-Text,Robotics";
+const HIGHLIGHT = PARAMS.get("highlight") === "0" ? null
+  : new Set((PARAMS.get("highlight") || HIGHLIGHT_DEFAULT).toLowerCase().split(",").map(s => s.trim()));
+document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+const MODES = ["10", "30", "all"];
+const LIKE_STOPS = [0, 1, 5, 10, 25, 50, 100];
+const likesParam = Number(PARAMS.get("likes"));
+const STATE = {
+  mode: MODES.includes(PARAMS.get("tasks")) ? PARAMS.get("tasks") : "30",
+  likes: LIKE_STOPS.includes(likesParam) ? likesParam : 0,
+  focus: null,
+  pinned: null
+};
+const BREAKPOINT_SMALL = 600;
+const DATA_URL = "./data/tasks_by_year.csv";
+const GROUP_ORDER = ["Natural Language Processing", "Computer Vision", "Multimodal", "Audio", "Robotics", "Reinforcement Learning", "Other"];
+const GROUP_SHORT = { "Natural Language Processing": "NLP", "Reinforcement Learning": "RL" };
+
+const fmt = d3.format(",");
+const vizContainer = document.getElementById("viz");
+const tooltip = document.createElement("div");
+tooltip.id = "tooltip";
+document.body.appendChild(tooltip);
+
+let YEARS = [], ROWS = [], TASKS = [], GROUPS = [];
+
+// Rank each year on its own for the chosen minimum like count. Ties go by label.
+function buildTasks() {
+  const col = `likes_${STATE.likes}`;
+  const rows = ROWS.map(d => ({ ...d, count: +d[col] })).filter(d => d.count > 0);
+  d3.group(rows, d => d.year).forEach(vals => {
+    vals.sort((a, b) => b.count - a.count || d3.ascending(a.label, b.label));
+    vals.forEach((v, i) => { v.rank = i + 1; });
+  });
+  TASKS = Array.from(d3.group(rows, d => d.label), ([label, vals]) => ({
+    label,
+    parent: vals[0].parent,
+    color: vals[0].color,
+    values: vals,
+    byYear: new Map(vals.map(v => [v.year, v])),
+    best: d3.min(vals, v => v.rank)
+  }));
+}
+
+function initLikes() {
+  const slider = document.getElementById("likes-slider");
+  const value = document.getElementById("likes-value");
+  slider.value = LIKE_STOPS.indexOf(STATE.likes);
+  value.textContent = STATE.likes;
+  slider.addEventListener("input", () => {
+    STATE.likes = LIKE_STOPS[+slider.value];
+    value.textContent = STATE.likes;
+    buildTasks();
+    render(TRANSITION_MS);
+  });
+}
+
+function measureText(text, size, weight) {
+  const ctx = measureText.ctx || (measureText.ctx = document.createElement("canvas").getContext("2d"));
+  ctx.font = `${weight} ${size}px ${HOUSE.font}`;
+  return ctx.measureText(text).width;
+}
+
+function positionTooltip(cx, cy) {
+  const r = tooltip.getBoundingClientRect();
+  let left = cx + 14, top = cy - 24;
+  if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+  if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+  if (top < 4) top = 4;
+  tooltip.style.left = Math.max(4, left) + "px";
+  tooltip.style.top = top + "px";
+}
+
+function tooltipHtml(t) {
+  const rows = YEARS.map(y => {
+    const v = t.byYear.get(y);
+    return `<div class="t-row"><span>${y}</span><span class="t-rank">${v ? "#" + v.rank : ""}</span><span class="t-v">${v ? fmt(v.count) : "none"}</span></div>`;
+  }).join("");
+  return `<span class="t-group">${t.parent}</span>` +
+    `<span class="t-name"><span class="t-sw" style="background:${t.color}"></span>${t.label}</span>` + rows;
+}
+
+function hideTooltip() { tooltip.style.opacity = 0; }
+
+// Safari before 17 sends click without pointerType, so remember it from pointerdown.
+let lastPointerType = "mouse";
+document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; }, true);
+// applyFocus moves the hovered line to the front, and Chrome then drops its pointerleave.
+// So any mouse move off a line, or off the page, clears the hover here as well.
+function clearTaskHover(e) {
+  if (e.pointerType !== "mouse" || STATE.pinned) return;
+  if (!STATE.focus || STATE.focus.type !== "task") return;
+  if (e.type === "pointermove" && e.target.closest && e.target.closest(".task")) return;
+  STATE.focus = null;
+  applyFocus();
+  hideTooltip();
+}
+document.addEventListener("pointermove", clearTaskHover);
+document.documentElement.addEventListener("pointerleave", clearTaskHover);
+
+function applyFocus() {
+  const svg = vizContainer.querySelector("svg");
+  const f = STATE.pinned || STATE.focus;
+  const on = t => f && (f.type === "task" ? t.label === f.key : t.parent === f.key);
+  // With nothing hovered or pinned, the story task stands out and the rest step back.
+  const story = !f && HIGHLIGHT;
+  const hl = t => story && HIGHLIGHT.has(t.label.toLowerCase());
+  if (svg) {
+    svg.classList.toggle("has-focus", !!f);
+    svg.classList.toggle("story", !!story);
+    d3.select(svg).selectAll(".task").classed("focus", t => on(t)).classed("hl", t => hl(t)).each(function (t) {
+      if (on(t) || hl(t)) this.parentNode.appendChild(this);
+    });
+  }
+  document.querySelectorAll(".legend-item").forEach(el => {
+    el.classList.toggle("dim", !!f && (f.type === "group" ? el.dataset.group !== f.key : el.dataset.group !== TASKS.find(t => t.label === f.key)?.parent));
+  });
+}
+
+function buildLegend(groups) {
+  const legend = document.getElementById("legend");
+  legend.innerHTML = "";
+  groups.forEach(g => {
+    const el = document.createElement("div");
+    el.className = "legend-item";
+    el.dataset.group = g.name;
+    el.tabIndex = 0;
+    const sq = document.createElement("span");
+    sq.className = "legend-square";
+    sq.style.background = g.color;
+    const label = document.createElement("span");
+    label.textContent = window.innerWidth < BREAKPOINT_SMALL ? (GROUP_SHORT[g.name] || g.name) : g.name;
+    el.append(sq, label);
+    el.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") { STATE.focus = { type: "group", key: g.name }; applyFocus(); } });
+    el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { STATE.focus = null; applyFocus(); } });
+    el.addEventListener("click", () => {
+      const same = STATE.pinned && STATE.pinned.type === "group" && STATE.pinned.key === g.name;
+      STATE.pinned = same ? null : { type: "group", key: g.name };
+      hideTooltip();
+      applyFocus();
+    });
+    legend.appendChild(el);
+  });
+}
+
+function positionPill(group) {
+  const pill = group._pill, btn = group.querySelector(".selector-button.active");
+  if (!pill || !btn) return;
+  pill.style.width = btn.offsetWidth + "px";
+  pill.style.height = btn.offsetHeight + "px";
+  pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+}
+
+function initSwitch() {
+  const group = document.getElementById("view-switch");
+  const pill = document.createElement("span");
+  pill.className = "selector-pill";
+  pill.style.transition = "none";
+  group.insertBefore(pill, group.firstChild);
+  group._pill = pill;
+  const sync = () => group.querySelectorAll(".selector-button").forEach(b => {
+    const on = b.dataset.mode === STATE.mode;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  sync();
+  group.querySelectorAll(".selector-button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (STATE.mode === btn.dataset.mode) return;
+      STATE.mode = btn.dataset.mode;
+      sync();
+      positionPill(group);
+      render(TRANSITION_MS);
+    });
+  });
+  positionPill(group);
+  requestAnimationFrame(() => { pill.style.transition = ""; });
+  window.addEventListener("resize", () => { pill.style.transition = "none"; positionPill(group); requestAnimationFrame(() => { pill.style.transition = ""; }); });
+}
+
+
+const TRANSITION_MS = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650;
+
+// One fixed set of marks per task, so a change of view or like count can move them.
+function buildTaskMarks(node) {
+  const tg = d3.select(node);
+  YEARS.slice(1).forEach(() => tg.append("path").attr("class", "casing"));
+  YEARS.slice(1).forEach(() => tg.append("path").attr("class", "seg"));
+  YEARS.slice(1).forEach(() => tg.append("path").attr("class", "hit hit-seg"));
+  YEARS.forEach(() => tg.append("rect").attr("class", "cell"));
+  YEARS.forEach(() => tg.append("path").attr("class", "cell-arrow"));
+  YEARS.forEach(() => tg.append("text").attr("class", "cell-num").attr("dy", "0.35em").attr("text-anchor", "middle"));
+  tg.append("text").attr("class", "task-label label-r").attr("dy", "0.35em");
+  tg.append("text").attr("class", "task-label label-l").attr("dy", "0.35em").attr("text-anchor", "end");
+}
+
+function render(dur = 0) {
+  if (!TASKS.length) return;
+  hideTooltip();
+  const topN = STATE.mode === "all" ? null : Number(STATE.mode);
+  const top = topN !== null;
+  const tasks = top ? TASKS.filter(t => t.best <= topN) : TASKS;
+  const shown = new Set(tasks.map(t => t.parent));
+  buildLegend(GROUPS.filter(gr => shown.has(gr.name)));
+  const rect = vizContainer.getBoundingClientRect();
+  const width = Math.max(320, rect.width);
+  const height = Math.max(240, rect.height);
+  const small = width < BREAKPOINT_SMALL;
+  const maxRank = top ? topN : d3.max(TASKS, t => d3.max(t.values, v => v.rank));
+  const inRange = v => v && v.rank <= maxRank;
+  const first = YEARS[0], last = YEARS[YEARS.length - 1];
+
+  const marginTop = small ? 38 : 44;
+  const marginBottom = top ? (small ? 20 : 24) : (small ? 10 : 14);
+  const innerH = Math.max(80, height - marginTop - marginBottom);
+  // Each rank owns one band of height step, so the year blocks fill 0 to innerH exactly.
+  const step = innerH / maxRank;
+  const labelFont = Math.max(small ? 7.5 : 8, Math.min(small ? 10 : 12.5, step * 0.78));
+  // Rank numbers sit inside the cells, so the block is as wide as the widest number plus padding.
+  const numFont = Math.max(small ? 6.5 : 7, Math.min(small ? 9.5 : 11.5, step * 0.72));
+  const r = Math.ceil(measureText(String(maxRank), numFont, 700) / 2) + (small ? 3 : 4);
+  // A small arrow head on the right of each cell, in the cell's colour.
+  const triH = Math.max(4, Math.min(small ? 8 : 11, step * 0.6));
+  const triW = triH * 0.6;
+  const rightLabels = tasks.filter(t => inRange(t.byYear.get(last)));
+  const leftLabels = small ? [] : tasks.filter(t => inRange(t.byYear.get(first)));
+  const widest = list => d3.max(list, t => measureText(t.label, labelFont, 600)) || 0;
+  const margin = {
+    top: marginTop,
+    bottom: marginBottom,
+    left: small ? Math.max(r, measureText("2023", 12, 700) / 2) + 4 : widest(leftLabels) + r + 12,
+    right: widest(rightLabels) + r + triW + (small ? 8 : 12)
+  };
+  const innerW = Math.max(80, width - margin.left - margin.right);
+
+  const x = d3.scalePoint().domain(YEARS).range([0, innerW]);
+  const y = d3.scaleLinear().domain([1, maxRank]).range([step / 2, innerH - step / 2]);
+  const offY = innerH + (small ? 16 : 20);
+  const yOf = v => inRange(v) ? y(v.rank) : offY;
+  const sw = small ? 2.2 : Math.max(2.2, Math.min(3.6, step * 0.22));
+  const gap = Math.min(2, Math.max(1, step * 0.12));
+
+  let svg = d3.select(vizContainer).select("svg");
+  if (svg.empty()) {
+    svg = d3.select(vizContainer).append("svg").style("font-family", HOUSE.font);
+    svg.append("rect").attr("class", "bg").attr("fill", "transparent")
+      .on("click", () => { STATE.pinned = null; STATE.focus = null; hideTooltip(); applyFocus(); });
+    const plot = svg.append("g").attr("class", "plot");
+    plot.append("line").attr("class", "year-rule");
+    plot.append("g").attr("class", "years");
+    // Lines that leave the view fade out over the strip below the blocks.
+    const defs = svg.append("defs");
+    const grad = defs.append("linearGradient").attr("id", "fade-grad").attr("gradientUnits", "userSpaceOnUse")
+      .attr("x1", 0).attr("x2", 0);
+    grad.append("stop").attr("offset", 0).attr("stop-color", "#fff");
+    grad.append("stop").attr("offset", 1).attr("stop-color", "#000");
+    defs.append("mask").attr("id", "fade-mask").attr("maskUnits", "userSpaceOnUse")
+      .append("rect").attr("fill", "url(#fade-grad)");
+    plot.append("g").attr("class", "tasks").attr("mask", "url(#fade-mask)");
+    dur = 0;
+  }
+  svg.attr("width", width).attr("height", height).attr("viewBox", `0 0 ${width} ${height}`);
+  svg.select("rect.bg").attr("width", width).attr("height", height);
+  // A redraw with no animation, such as a resize, must stop any move still running.
+  if (!dur) svg.selectAll("*").interrupt();
+  const tr = svg.transition().duration(dur).ease(d3.easeCubicInOut);
+  const T = sel => dur ? sel.transition(tr) : sel;
+  const g = svg.select("g.plot");
+  T(g).attr("transform", `translate(${margin.left},${margin.top})`);
+
+  const yearFont = small ? 12 : 15;
+  const years = g.select("g.years").selectAll("g.year").data(YEARS, d => d).join(enter => {
+    const e = enter.append("g").attr("class", "year");
+    e.append("line").attr("class", "year-line").attr("y1", -6);
+    e.append("text").attr("class", "year-label").attr("text-anchor", "middle").text(d => d);    return e;
+  });
+  T(years).attr("transform", d => `translate(${x(d)},0)`);
+  T(years.select(".year-line")).attr("y2", top ? offY : innerH);
+  years.select(".year-label").attr("font-size", yearFont).attr("y", -14);
+  T(g.select(".year-rule")).attr("x1", -margin.left + 8).attr("x2", innerW + margin.right - 8).attr("y1", -6.5).attr("y2", -6.5);
+  // The mask works in plot coordinates. Full strength down to the blocks, then fades to nothing at offY.
+  svg.select("#fade-grad").attr("y1", innerH + 1).attr("y2", offY);
+  // The mask's own box must be set too. Its default box would clip the left labels.
+  svg.selectAll("#fade-mask, #fade-mask rect").attr("x", -margin.left).attr("y", -margin.top)
+    .attr("width", width).attr("height", height);
+
+  // Where each mark of a task sits. A rank outside the view sits on the bottom edge, hidden.
+  const layout = (t, gone) => {
+    const pts = YEARS.map(yr => ({ yr, v: gone ? null : t.byYear.get(yr) }));
+    const segs = pts.slice(1).map((b, i) => {
+      const a = pts[i], ia = inRange(a.v), ib = inRange(b.v);
+      const x0 = x(a.yr) + r, x1 = x(b.yr) - r, xm = (x(a.yr) + x(b.yr)) / 2;
+      // A rank outside the view bends straight down, or comes straight up, halfway between the two years.
+      // Every path is M L C L, so a line can morph between the two shapes.
+      const ya = yOf(a.v), yb = yOf(b.v);
+      let d;
+      // Off-view ends are a quarter ellipse. They leave the block level and reach the bottom upright.
+      const K = 0.55;
+      if (ia && !ib) {
+        d = `M${x0},${ya} L${x0},${ya} C${x0 + K * (xm - x0)},${ya} ${xm},${offY - K * (offY - ya)} ${xm},${offY} L${xm},${offY}`;
+      } else if (!ia && ib) {
+        d = `M${xm},${offY} L${xm},${offY} C${xm},${offY - K * (offY - yb)} ${x1 - K * (x1 - xm)},${yb} ${x1},${yb} L${x1},${yb}`;
+      } else {
+        const xc = (x0 + x1) / 2;
+        d = `M${x0},${ya} L${x0},${ya} C${xc},${ya} ${xc},${yb} ${x1},${yb} L${x1},${yb}`;
+      }
+      return { d, show: !!(a.v && b.v && (ia || ib)), off: !(ia && ib) };
+    });
+    const dots = pts.map(p => ({ cx: x(p.yr), cy: yOf(p.v), show: inRange(p.v), rank: p.v ? p.v.rank : "" }));
+    const cellH = Math.max(1, step - gap);
+    const end = v => ({ y: yOf(v), show: inRange(v), rank: v ? v.rank : "" });
+    return { segs, dots, cellH, right: end(pts[pts.length - 1].v), left: end(pts[0].v) };
+  };
+  const pe = show => show ? null : "none";
+  const place = (tg, t, L, move) => {
+    // A paper-coloured casing under each line leaves a thin white gap where lines cross.
+    tg.selectAll("path.casing").data(L.segs).attr("stroke", HOUSE.paper).attr("fill", "none")
+      .call(s => move(s).attr("d", s => s.d).attr("stroke-width", sw + 3).attr("stroke-opacity", s => s.show && !s.off ? 1 : 0));
+    tg.selectAll("path.seg").data(L.segs).classed("off", s => s.off).attr("stroke", t.color).attr("fill", "none")
+      .call(s => move(s).attr("d", s => s.d).attr("stroke-width", sw).attr("stroke-opacity", s => !s.show ? 0 : s.off ? 0.55 : 1));
+    tg.selectAll("path.hit-seg").data(L.segs).attr("d", s => s.d)
+      .attr("stroke-width", Math.max(10, step * 0.9)).attr("pointer-events", s => pe(s.show));
+    tg.selectAll("rect.cell").data(L.dots).attr("fill", t.color).attr("pointer-events", d => pe(d.show))
+      .call(s => move(s).attr("x", d => d.cx - r).attr("width", 2 * r)
+        .attr("y", d => d.cy - L.cellH / 2).attr("height", L.cellH).attr("opacity", d => d.show ? 1 : 0));
+    const text = (cls, end, xPos, txt, show) => {
+      const s = tg.select(cls).text(txt).attr("pointer-events", pe(show));
+      move(s).attr("x", xPos).attr("y", end.y).attr("font-size", labelFont).attr("opacity", show ? 1 : 0);
+    };
+    tg.selectAll("text.cell-num").data(L.dots).text(d => d.rank)
+      .call(s => move(s).attr("x", d => d.cx).attr("y", d => d.cy).attr("font-size", numFont).attr("opacity", d => d.show ? 1 : 0));
+    tg.selectAll("path.cell-arrow").data(L.dots).attr("fill", t.color).attr("pointer-events", d => pe(d.show))
+      .call(s => move(s).attr("d", d => `M${d.cx + r},${d.cy - triH / 2} L${d.cx + r + triW},${d.cy} L${d.cx + r},${d.cy + triH / 2} Z`)
+        .attr("opacity", d => d.show ? 1 : 0));
+    text(".label-r", L.right, x(last) + r + triW + 5, t.label, L.right.show);
+    text(".label-l", L.left, x(first) - r - 6, t.label, L.left.show && !small);
+  };
+
+  const groups = g.select("g.tasks").selectAll("g.task").data(tasks, t => t.label).join(
+    enter => enter.append("g").attr("class", "task").each(function (t) {
+      buildTaskMarks(this);
+      place(d3.select(this), t, layout(t, true), s => s);
+    }),
+    update => update.interrupt().attr("opacity", 1).attr("pointer-events", null),
+    exit => exit.attr("pointer-events", "none").each(function (t) {
+      place(d3.select(this), t, layout(t, true), T);
+    }).call(s => dur ? s.transition(tr).remove() : s.remove())
+  );
+  groups.each(function (t) { place(d3.select(this), t, layout(t, false), T); });
+
+  groups
+    .on("pointerenter", (e, t) => {
+      if (e.pointerType !== "mouse" || STATE.pinned) return;
+      STATE.focus = { type: "task", key: t.label };
+      applyFocus();
+      tooltip.innerHTML = tooltipHtml(t);
+      tooltip.style.opacity = 1;
+      positionTooltip(e.clientX, e.clientY);
+    })
+    .on("pointermove", (e) => { if (e.pointerType === "mouse" && !STATE.pinned) positionTooltip(e.clientX, e.clientY); })
+    .on("pointerleave", (e) => {
+      if (e.pointerType !== "mouse" || STATE.pinned) return;
+      STATE.focus = null;
+      applyFocus();
+      hideTooltip();
+    })
+    .on("click", (e, t) => {
+      e.stopPropagation();
+      // A mouse only hovers. Tap pinning is for touch, where there is no hover.
+      if (lastPointerType === "mouse") return;
+      const same = STATE.pinned && STATE.pinned.type === "task" && STATE.pinned.key === t.label;
+      STATE.pinned = same ? null : { type: "task", key: t.label };
+      STATE.focus = null;
+      applyFocus();
+      if (same) { hideTooltip(); return; }
+      tooltip.innerHTML = tooltipHtml(t);
+      tooltip.style.opacity = 1;
+      positionTooltip(e.clientX, e.clientY);
+    });
+
+  applyFocus();
+}
+
+d3.csv(DATA_URL).then(raw => {
+  ROWS = raw.map(d => ({ ...d, year: +d.year }));
+  YEARS = Array.from(new Set(ROWS.map(d => d.year))).sort();
+  const colors = new Map(ROWS.map(d => [d.parent, d.color]));
+  GROUPS = GROUP_ORDER.filter(n => colors.has(n)).map(n => ({ name: n, color: colors.get(n) }));
+  buildTasks();
+  initSwitch();
+  initLikes();
+  render();
+  let frame = null;
+  window.addEventListener("resize", () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => { frame = null; render(); });
+  });
+});
+</script>
+</body>
+</html>
