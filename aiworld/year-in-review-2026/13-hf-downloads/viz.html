@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top open models on Hugging Face by downloads, by region</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="../shared/d3.v7.min.js"></script>
+<script src="./d3plus-hierarchy.full.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto auto;
+    grid-template-columns: 1fr 1fr;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+#container-switch { grid-row: 3; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px clamp(8px, 2vw, 24px); padding: 2px 12px 4px; }
+#container3 { grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 4; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.selector-group { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px); padding: clamp(2px, 0.4vw, 4px); max-width: 100%; flex-shrink: 1; min-width: 0; }
+.selector-pill { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.selector-button { position: relative; z-index: 1; border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px); font-size: var(--fs-control); cursor: pointer; transition: color 0.2s ease; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+.selector-button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; cursor: pointer; transition: opacity 0.2s ease; white-space: nowrap; }
+.legend-item.inactive { opacity: 0.35; }
+.legend-item:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.legend-square { flex-shrink: 0; }
+/* Each item: the change against 2025 on top, then the square with the share, then the region name. */
+.legend-item { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: clamp(4px, 0.8vw, 8px); row-gap: 2px; align-items: center; }
+.legend-delta { grid-row: 1; grid-column: 1; justify-self: center; font-size: clamp(8px, 0.8vw, 10px); font-weight: var(--fw-title); line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.legend-delta.up { color: #15803d; }
+.legend-delta.down { color: #b91c1c; }
+.legend-delta.off { visibility: hidden; }
+.legend .legend-square.legend-share { grid-row: 2; grid-column: 1; justify-self: center; display: flex; align-items: center; justify-content: center; width: clamp(20px, 2vw, 24px); height: clamp(20px, 2vw, 24px); padding: 0; box-sizing: border-box; border-radius: 0; color: #fff; font-size: clamp(7.5px, 0.75vw, 9px); letter-spacing: -0.02em; font-weight: var(--fw-title); line-height: 1; font-variant-numeric: tabular-nums; }
+.legend-name { grid-row: 2; grid-column: 2; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding: 0 8px; }
+    /* Phone legend: a centred grid of three columns, so five regions sit as a tidy 3 + 2. */
+    .legend { display: grid; grid-template-columns: repeat(3, auto); justify-content: center; justify-items: start; gap: 4px 12px; padding: 6px 8px 4px; }
+    .legend-item { padding: 2px 0; }
+    .legend-delta { font-size: 9px; }
+    .legend .legend-square.legend-share { width: 22px; height: 22px; font-size: 8.5px; letter-spacing: -0.03em; }
+    /* White on the light yellow and green does not read at this size. */
+    .legend-item[data-group="United States"] .legend-share,
+    .legend-item[data-group="Europe"] .legend-share { color: #1f2937; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; grid-template-columns: 1fr !important; padding-bottom: 0; }
+    #container1 { grid-row: 1 !important; grid-column: 1 !important; }
+    #container2, #container3, #container4, #container-switch { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #container-switch { display: none !important; }
+/* ?banner=1 is the landing-page card, which takes no clicks.
+   No switches, no footnote, no source and logo footer. The legend stays. */
+html[data-banner="1"] #container-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Treemap of the most downloaded open models on Hugging Face, coloured by the region of the developer"></div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container-switch" class="container">
+    <div class="selector-group" id="year-switch" role="group" aria-label="Choose the year">
+      <button type="button" class="selector-button" data-value="2026">2026</button>
+      <button type="button" class="selector-button" data-value="2025">2025</button>
+    </div>
+    <div class="selector-group" id="top-switch" role="group" aria-label="Choose how many models to count">
+      <button type="button" class="selector-button" data-value="10">Top 10</button>
+      <button type="button" class="selector-button" data-value="50">Top 50</button>
+      <button type="button" class="selector-button" data-value="100">Top 100</button>
+    </div>
+    <div class="selector-group" id="view-switch" role="group" aria-label="Choose what each tile shows">
+      <button type="button" class="selector-button" data-value="models">Models</button>
+      <button type="button" class="selector-button" data-value="developers">Developers</button>
+      <button type="button" class="selector-button" data-value="regions">Regions</button>
+    </div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/datasets/hfmlsoc/hub_weekly_snapshots" target="_blank" rel="noopener">Hugging Face Hub</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+(function () {
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+
+  // One CSV per year. Each must have the columns Name, Total Value, parent1 (developer) and parent2 (region).
+  const YEARS = ["2026", "2025"];
+  const DATA_URL = y => `./data/downloads_${y}.csv`;
+  const TOPS = ["10", "50", "100"];
+  const VIEWS = ["models", "developers", "regions"];
+  const state = {
+    year: YEARS.includes(PARAMS.get("year")) ? PARAMS.get("year") : "2026",
+    top: TOPS.includes(PARAMS.get("top")) ? PARAMS.get("top") : "50",
+    view: VIEWS.includes(PARAMS.get("view")) ? PARAMS.get("view") : "models"
+  };
+  // Region colours and order of the 2025 chart. A region not listed here is drawn grey.
+  // Users is a mid grey dark enough for white text (4.8 to 1 against white).
+  const REGION_ORDER = ["China", "United States", "Europe", "Rest of the world", "Users"];
+  const COLORS = { "China": "#126782", "United States": "#FFBC42", "Europe": "#43df58", "Rest of the world": "#D81159", "Users": "#6b7280" };
+  const UNIT = { models: ["model", "models"], developers: ["developer", "developers"], regions: ["region", "regions"] };
+
+  const DATA = {};
+  const activeRegions = new Set();
+  let treemap = null;
+  let current = null;
+  let dataReady = false;
+  let resizeTimer;
+
+  const fmtInt = v => Math.round(v).toLocaleString("en");
+  const fmtShare = v => v > 0 && v < 0.0005 ? "under 0.1%" : (100 * v).toFixed(v < 0.1 ? 1 : 0) + "%";
+  const colorOf = region => COLORS[region] || "#666666";
+
+  function parseRow(row) {
+    const name = String(row["Name"] || "").trim();
+    const value = +String(row["Total Value"] || "").replace(/,/g, "");
+    if (!name || !(value > 0)) return null;
+    const region = String(row["parent2"] || "").trim() || "Other";
+    const developer = String(row["parent1"] || "").trim() || name.split("/")[0];
+    return { name, value, developer, region };
+  }
+
+  // The top N models of the year, then summed for the chosen view. Ranks and shares are of all top N downloads.
+  function itemsFor() {
+    const models = (DATA[state.year] || []).slice(0, +state.top);
+    const total = models.reduce((s, d) => s + d.value, 0);
+    let items;
+    if (state.view === "models") {
+      items = models.map(d => ({ id: d.name, name: d.name, developer: d.developer, region: d.region, value: d.value, n: 1 }));
+    } else {
+      const key = state.view === "developers" ? "developer" : "region";
+      const by = new Map();
+      models.forEach(d => {
+        const k = d[key];
+        if (!by.has(k)) by.set(k, { id: k, name: k, developer: d.developer, region: d.region, value: 0, n: 0, devs: new Set() });
+        const it = by.get(k);
+        it.value += d.value; it.n += 1; it.devs.add(d.developer);
+      });
+      items = Array.from(by.values()).map(it => ({ ...it, nDev: it.devs.size, devs: undefined }));
+    }
+    items.sort((a, b) => b.value - a.value || (a.name < b.name ? -1 : 1));
+    items.forEach((d, i) => { d.rank = i + 1; });
+    const byRegion = new Map();
+    models.forEach(d => byRegion.set(d.region, (byRegion.get(d.region) || 0) + d.value));
+    return { items, total, byRegion, count: models.length };
+  }
+
+  // ---- LEGEND (click to switch a region on or off) ----
+  function buildLegend() {
+    const legend = document.getElementById("legend");
+    legend.innerHTML = "";
+    const regions = REGION_ORDER.concat(Array.from(activeRegions).filter(r => !REGION_ORDER.includes(r)));
+    regions.forEach(region => {
+      const item = document.createElement("div");
+      item.className = "legend-item active";
+      item.dataset.group = region;
+      item.setAttribute("role", "button");
+      item.setAttribute("tabindex", "0");
+      item.innerHTML = '<span class="legend-delta off">0.0%</span><span class="legend-square legend-share" style="background-color:' + colorOf(region) +
+        '"></span><span class="legend-name">' + region + '</span>';
+      const toggle = () => {
+        if (activeRegions.has(region)) activeRegions.delete(region); else activeRegions.add(region);
+        updateVisualization();
+      };
+      item.addEventListener("click", toggle);
+      item.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+      legend.appendChild(item);
+    });
+  }
+  // Shares are of all top N downloads of the year, also when regions are switched off.
+  // Each region's share of the top N downloads of one year, in percent. Hidden regions still count.
+  function regionShares(year) {
+    const models = (DATA[year] || []).slice(0, +state.top);
+    const total = models.reduce((s, d) => s + d.value, 0);
+    const out = new Map();
+    models.forEach(d => out.set(d.region, (out.get(d.region) || 0) + d.value));
+    out.forEach((v, k) => out.set(k, total ? 100 * v / total : 0));
+    return out;
+  }
+  // The change shows only on years after 2025. On 2025 it keeps its space, so the legend does not jump.
+  const BASE_YEAR = "2025";
+  function updateDelta(el, region) {
+    const show = state.year !== BASE_YEAR && DATA[BASE_YEAR] && DATA[BASE_YEAR].length;
+    el.className = "legend-delta";
+    if (!show) { el.classList.add("off"); return; }
+    const now = regionShares(state.year).get(region) || 0, before = regionShares(BASE_YEAR).get(region) || 0;
+    const pp = Math.round((now - before) * 10) / 10;
+    el.textContent = (pp > 0 ? "+" : pp < 0 ? "-" : "") + Math.abs(pp).toFixed(1) + "%";
+    if (pp > 0) el.classList.add("up"); else if (pp < 0) el.classList.add("down");
+    el.title = "Change in share against " + BASE_YEAR + ", top " + state.top + " models, in percentage points";
+  }
+
+  function updateLegendState(info) {
+    document.querySelectorAll(".legend-item").forEach(item => {
+      updateDelta(item.querySelector(".legend-delta"), item.dataset.group);
+      const region = item.dataset.group, value = info.byRegion.get(region) || 0, isActive = activeRegions.has(region);
+      // A region with no top N model stays in the legend at 0% while its change against 2025 is shown.
+      const hasDelta = !item.querySelector(".legend-delta").classList.contains("off") && (regionShares(BASE_YEAR).get(region) || 0) > 0;
+      item.style.display = value || hasDelta ? "" : "none";
+      item.classList.toggle("inactive", !isActive);
+      item.classList.toggle("active", isActive);
+      item.setAttribute("aria-pressed", isActive ? "true" : "false");
+      item.querySelector(".legend-share").textContent = info.total ? fmtShare(value / info.total) : "";
+      item.title = fmtInt(value) + " of " + fmtInt(info.total) + " downloads of the top " + info.count + " models";
+    });
+  }
+
+  // ---- TREEMAP ----
+  // d3plus merges tiles too small to draw into one. Its text fields then hold the values of all of them.
+  const isMerged = d => Array.isArray(d.name);
+  const groupBy = () => state.view === "models" ? ["region", "developer", "id"] : ["region", "id"];
+  function createTreemap() {
+    treemap = new d3plus.Treemap()
+      .select("#viz")
+      .groupBy(groupBy())
+      .label(d => tileLabel(d))
+      .sum("value")
+      .layoutPadding(2)
+      .legend(false)
+      .color(d => colorOf([].concat(d.region)[0]))
+      .shapeConfig({ rx: 0, ry: 0 })
+      .tooltipConfig({
+        title: d => isMerged(d) ? d.name.length.toLocaleString("en") + " smaller " + UNIT[state.view][1]
+          : (d.rank ? "#" + d.rank + " " : "") + d.name,
+        tbody: [],                                    // no built-in "Share" row. It is the share of the tiles shown.
+        body: d => {
+          const merged = isMerged(d), lines = [];
+          const regions = [].concat(d.region).filter((r, i, a) => a.indexOf(r) === i);
+          if (merged) lines.push("Too small to draw one by one");
+          if (state.view === "models" && !merged) lines.push("<strong>Developer:</strong> " + d.developer);
+          if (state.view !== "regions" || merged) lines.push("<strong>Region:</strong> " + regions.join(", "));
+          lines.push("<strong>Downloads:</strong> " + fmtInt(d.value));
+          lines.push("<strong>Share of the top " + current.count + " models:</strong> " + fmtShare(d.value / current.total));
+          if (state.view !== "models") lines.push("<strong>Models in the top " + current.count + ":</strong> " + [].concat(d.n).reduce((s, v) => s + v, 0));
+          if (state.view === "regions" && !merged) lines.push("<strong>Developers:</strong> " + d.nDev);
+          return lines.join("<br>");
+        }
+      });
+  }
+
+  // Tile labels. d3plus gives each tile two labels, the name and below it the share.
+  // Desktop keeps d3plus's own split: the share takes up to half the tile, max 40 px, min 8 px.
+  // On a phone the name is allowed smaller text first, and the share shows only where the name also fits.
+  // That stops tiles showing a bare share with no name.
+  const PHONE = 600;
+  const textCtx = document.createElement("canvas").getContext("2d");
+  const textWidth = (s, size) => { textCtx.font = `${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; return textCtx.measureText(s).width; };
+  // d3plus's own ellipsis removes every dot in the line, so "Qwen3.6" became "Qwen36". This one trims only a last dot or comma.
+  const ellipsis = (text, line) => line ? text.replace(/[.,]\s*$/, "") + "..." : "";
+  // d3plus does not break a line after "/", so on a phone "Qwen/Qwen3-" was one word too wide for a narrow tile
+  // and the whole name was dropped. A hair space after each "/" lets it break there. d3plus ignores a zero-width space.
+  let isPhone = false;
+  const breakable = s => String(s).replace(/\//g, "/ ");
+  const tileLabel = d => isMerged(d) ? "Smaller " + UNIT[state.view][1] : isPhone ? breakable(d.name) : d.name;
+  function labelMode(width) {
+    const phone = isPhone = width < PHONE;
+    const fontMin = phone ? 7 : 8, fontMax = 40, pad = phone ? 4 : 5;
+    // Phone only. The share's font size, or 0 when the tile cannot hold the name and the share together.
+    const phoneShare = (n, w, a) => {
+      // d3plus hands shapeConfig functions the tile's own data row, not the layout node.
+      const d = n && n.__d3plus__ ? n.data : n;
+      const name = String(d ? tileLabel(d) : "");
+      const innerW = Math.max(1, w - 2 * pad);
+      // d3plus measures in a wider font than the page shows, so the estimates keep a margin.
+      const lines = Math.max(1, Math.ceil(textWidth(name, fontMin) * 1.15 / innerW));
+      const nameMinH = lines * fontMin * 1.25;
+      // A word wider than the tile means d3plus drops the name, so the share goes too.
+      const words = name.match(/[^\s\-/]+[\s\-/]*/g) || [name];
+      const widest = Math.max(...words.map(t => textWidth(t, fontMin)));
+      const share = Math.min(28, 0.45 * (a - 2 * pad), a - 2 * pad - nameMinH - 2);
+      return share < 9 || widest * 1.2 > innerW ? 0 : share;
+    };
+    treemap.shapeConfig({
+      labelConfig: { fontMin, fontMax, padding: pad, ellipsis },
+      labelBounds: (n, i, s) => {
+        const a = s.height, w = s.width;
+        let share = Math.min(fontMax, 0.5 * (a - 2 * pad));
+        if (phone) {
+          share = phoneShare(n, w, a);
+          // d3plus still draws a share in a box of padding height, so a hidden share gets a box of no size at all.
+          if (!share) return [{ width: w, height: a, x: -w / 2, y: -a / 2 }, { width: 0, height: 0, x: 0, y: a / 2 }];
+        } else if (share < fontMin) share = 0;
+        return [{ width: w, height: a - share, x: -w / 2, y: -a / 2 },
+                { width: w, height: share + 2 * pad, x: -w / 2, y: a / 2 - share - 2 * pad }];
+      }
+    });
+  }
+
+  function updateVisualization() {
+    labelMode(document.getElementById("viz").getBoundingClientRect().width);
+    current = itemsFor();
+    updateLegendState(current);
+    const shown = current.items.filter(d => activeRegions.has(d.region));
+    dataReady = shown.length > 0;
+    const view = UNIT[state.view][0];
+    document.getElementById("viz").setAttribute("aria-label", `Treemap of downloads of the top ${current.count} open models on Hugging Face in ${state.year}, one tile per ${view}, coloured by region`);
+    treemap.groupBy(groupBy()).data(shown).render();
+  }
+
+  function renderToContainerSize() {
+    if (!dataReady) return;
+    const rect = document.getElementById("viz").getBoundingClientRect();
+    labelMode(rect.width);
+    treemap.width(rect.width).height(rect.height).render();
+  }
+
+  // ---- SWITCHES ----
+  function positionPill(group) {
+    const pill = group._pill, btn = group.querySelector(".selector-button.active");
+    if (!pill || !btn) return;
+    pill.style.width = btn.offsetWidth + "px";
+    pill.style.height = btn.offsetHeight + "px";
+    pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+  }
+
+  function initSwitch(id, key) {
+    const group = document.getElementById(id);
+    const pill = document.createElement("span");
+    pill.className = "selector-pill";
+    pill.style.transition = "none";
+    group.insertBefore(pill, group.firstChild);
+    group._pill = pill;
+    const sync = () => group.querySelectorAll(".selector-button").forEach(b => {
+      const on = b.dataset.value === state[key];
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    sync();
+    group.querySelectorAll(".selector-button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (state[key] === btn.dataset.value) return;
+        state[key] = btn.dataset.value;
+        sync();
+        positionPill(group);
+        updateVisualization();
+      });
+    });
+    positionPill(group);
+    requestAnimationFrame(() => { pill.style.transition = ""; });
+    window.addEventListener("resize", () => { pill.style.transition = "none"; positionPill(group); requestAnimationFrame(() => { pill.style.transition = ""; }); });
+  }
+
+  // d3plus shows its tooltip on mouse moves only. A tap on a tile replays them, so touch gets the same tooltip.
+  // A second tap on the tile, or a tap anywhere else, closes it.
+  // d3plus hides it on every touchstart, so the tap handler calls its own mouse-move handler after that.
+  let lastPointerType = "mouse", tapped = null;
+  document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; }, true);
+  document.addEventListener("click", e => {
+    if (lastPointerType === "mouse" || !treemap) return;
+    const shape = e.target.closest && e.target.closest("#viz .d3plus-Shape");
+    const d = shape && shape.__data__;
+    if (!d || !d.data || shape === tapped) {
+      tapped = null;
+      treemap._tooltipClass.data([]).render();
+      return;
+    }
+    tapped = shape;
+    // Runs after the click, because d3plus's own touchstart and click handlers would hide it first.
+    const at = { clientX: e.clientX, clientY: e.clientY };
+    setTimeout(() => treemap._on["mousemove.shape"](d.data, d.i, d, at), 0);
+  }, true);              // capture phase, because d3plus stops the click from bubbling
+
+  window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderToContainerSize, 120); });
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderToContainerSize, 120); })
+      .observe(document.getElementById("viz"));
+  }
+
+  Promise.allSettled(YEARS.map(y => d3.csv(DATA_URL(y)))).then(results => {
+    results.forEach((r, i) => {
+      if (r.status !== "fulfilled") return;
+      DATA[YEARS[i]] = r.value.map(parseRow).filter(Boolean).sort((a, b) => b.value - a.value);
+    });
+    // A year whose file is missing loses its button.
+    YEARS.forEach(y => {
+      if (DATA[y] && DATA[y].length) return;
+      const btn = document.querySelector(`#year-switch [data-value="${y}"]`);
+      if (btn) btn.remove();
+    });
+    const have = YEARS.filter(y => DATA[y] && DATA[y].length);
+    if (!have.length) throw new Error("no data file could be read");
+    if (!have.includes(state.year)) state.year = have[0];
+    REGION_ORDER.forEach(r => activeRegions.add(r));
+    have.forEach(y => DATA[y].forEach(d => activeRegions.add(d.region)));
+    initSwitch("year-switch", "year");
+    initSwitch("top-switch", "top");
+    initSwitch("view-switch", "view");
+    createTreemap();
+    buildLegend();
+    const rect = document.getElementById("viz").getBoundingClientRect();
+    treemap.width(rect.width).height(rect.height);
+    updateVisualization();
+  }).catch(err => {
+    document.getElementById("viz").innerHTML = `<div class="error-message">The chart could not be drawn: ${err.message}</div>`;
+  });
+})();
+</script>
+</body>
+</html>
