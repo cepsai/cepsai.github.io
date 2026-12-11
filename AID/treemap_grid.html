@@ -259,7 +259,10 @@
           return s.length > max ? s.slice(0, Math.max(1, max - 1)) + "…" : s;
         });
 
-      cell.addEventListener("click", function () { window.open(donorLink(donor), "_blank"); });
+      cell.addEventListener("click", function () {
+        if (EMBED) window.parent.postMessage({ type: "treemap-drill", donor: donor }, "*");
+        else window.open(donorLink(donor), "_blank");
+      });
       return { el: cell, total: total };
     }
 
@@ -331,7 +334,12 @@
       document.head.appendChild(s);
     }
 
+    // ?embed=builder: shown inside treemap_builder.html's preview pane. Hide the
+    // back link and let a funder click drill down in the builder instead of a new tab.
+    var EMBED = new URLSearchParams(window.location.search).get("embed") === "builder";
+
     function init() {
+      if (EMBED) document.querySelector("header.top .back").style.display = "none";
       applyQuery(new URLSearchParams(window.location.search));
       if (state.includeND) loadND(renderAll); else renderAll();
     }

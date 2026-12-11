@@ -3,138 +3,165 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Treemap builder — pick parameters &amp; open</title>
+<title>Treemap builder</title>
 <style>
-  :root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f6f8fb;--accent:#0d9488;--accent2:#0f766e;}
+  :root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--bg:#f6f8fb;--accent:#0d9488;--accent2:#0f766e;--side:340px}
   *{box-sizing:border-box}
+  html,body{height:100%}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
        background:var(--bg);color:var(--ink);line-height:1.5}
-  .wrap{max-width:560px;margin:48px auto;padding:0 22px}
-  h1{font-size:24px;font-weight:800;margin:0 0 4px}
-  .sub{color:var(--muted);font-size:14px;margin:0 0 26px}
-  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 24px 20px;
-        box-shadow:0 1px 3px rgba(15,23,42,.05)}
-  .field{margin-bottom:20px}
-  .field>label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;
-        letter-spacing:.05em;color:var(--muted);margin-bottom:8px}
-  .seg{display:flex;flex-wrap:wrap;gap:8px}
-  .seg button{flex:1 1 auto;min-width:72px;border:1px solid var(--line);background:#fff;border-radius:10px;
-        padding:9px 12px;font-size:13.5px;font-weight:600;color:#334155;cursor:pointer;transition:.12s}
+
+  /* ─── layout: settings sidebar (left) · live treemap (right) ─── */
+  .app{display:grid;grid-template-columns:var(--side) minmax(0,1fr);height:100vh}
+  .side{display:flex;flex-direction:column;min-height:0;background:#fff;border-right:1px solid var(--line)}
+  .side-scroll{flex:1;min-height:0;overflow-y:auto;padding:22px 20px 6px}
+  .side-foot{border-top:1px solid var(--line);padding:12px 20px 16px;background:#fff}
+  .stage{position:relative;min-width:0;background:#fff}
+  #frame{display:block;width:100%;height:100%;border:0}
+  /* loading veil, shown only if a reload takes longer than ~200 ms */
+  .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+        background:rgba(255,255,255,.7);color:var(--muted);font-size:13px;font-weight:600;
+        opacity:0;pointer-events:none;transition:opacity .15s}
+  .stage.busy .loading{opacity:1;transition-delay:.2s}
+
+  h1{font-size:20px;font-weight:800;margin:0 0 2px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 18px}
+  .field{margin-bottom:16px}
+  .field>label{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;
+        letter-spacing:.05em;color:var(--muted);margin-bottom:7px}
+  .seg{display:flex;flex-wrap:wrap;gap:6px}
+  .seg button{flex:1 1 auto;min-width:64px;border:1px solid var(--line);background:#fff;border-radius:9px;
+        padding:7px 10px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;transition:.12s}
   .seg button:hover{border-color:#94a3b8}
   .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
   .hint{font-weight:600;text-transform:none;letter-spacing:0;color:#94a3b8}
-  .donor-select{width:100%;border:1px solid var(--line);background:#fff;border-radius:10px;
-        padding:10px 12px;font-size:14px;font-weight:600;color:#334155;cursor:pointer;
+  .donor-select{width:100%;border:1px solid var(--line);background:#fff;border-radius:9px;
+        padding:8px 12px;font-size:13.5px;font-weight:600;color:#334155;cursor:pointer;
         font-family:inherit;-webkit-appearance:none;appearance:none;
         background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
         background-repeat:no-repeat;background-position:right 12px center}
   .donor-select:hover{border-color:#94a3b8}
   .donor-select.on{border-color:var(--accent);color:var(--accent2);font-weight:700}
-  details{margin:4px 0 22px;border-top:1px dashed var(--line);padding-top:14px}
+  details{margin:2px 0 14px;border-top:1px dashed var(--line);padding-top:12px}
   summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
-  details .field{margin-top:16px;margin-bottom:14px}
-  .preview{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#475569;
-        background:#f1f5f9;border-radius:8px;padding:10px 12px;word-break:break-all;margin:4px 0 18px}
-  .actions{display:flex;gap:10px}
-  .btn{border:0;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer}
+  details .field{margin-top:14px;margin-bottom:12px}
+  .preview{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:#475569;
+        background:#f1f5f9;border-radius:8px;padding:8px 10px;word-break:break-all;margin:0 0 10px}
+  .actions{display:flex;align-items:center;gap:8px}
+  .btn{border:0;border-radius:9px;padding:10px 16px;font-size:14px;font-weight:700;cursor:pointer}
   .btn.open{background:var(--accent2);color:#fff;flex:1}
   .btn.open:hover{background:#0e6b62}
   .btn.copy{background:#fff;border:1px solid var(--line);color:#334155}
   .btn.copy:hover{border-color:#94a3b8}
-  .copied{color:var(--accent);font-size:12.5px;margin-left:4px;visibility:hidden}
-  .copied.show{visibility:visible}
+  .btn.copy{min-width:104px}
   /* view tabs */
-  .tabs{display:flex;gap:6px;margin-bottom:22px;background:#eef2f7;border-radius:12px;padding:4px}
-  .tabs button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 10px;
-        font-size:13.5px;font-weight:700;color:#64748b;cursor:pointer;transition:.12s}
+  .tabs{display:flex;gap:6px;margin-bottom:18px;background:#eef2f7;border-radius:12px;padding:4px}
+  .tabs button{flex:1;border:0;background:transparent;border-radius:9px;padding:8px 8px;
+        font-size:13px;font-weight:700;color:#64748b;cursor:pointer;transition:.12s}
   .tabs button:hover{color:#334155}
   .tabs button.on{background:#fff;color:var(--accent2);box-shadow:0 1px 2px rgba(15,23,42,.08)}
   /* grid view hides the single-treemap-only controls */
   body.view-grid .single-only{display:none}
+
+  /* narrow screens: settings stacked above the treemap */
+  @media (max-width:860px){
+    .app{grid-template-columns:1fr;height:auto}
+    .side{border-right:0;border-bottom:1px solid var(--line)}
+    .side-scroll{overflow:visible}
+    .stage{height:80vh;min-height:420px}
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>Treemap builder</h1>
-  <p class="sub">Pick the parameters, then <b>Open</b> to launch the matching treemap in a new tab.</p>
-  <div class="card">
-    <div class="tabs" id="viewTabs">
-      <button class="on" data-view="single">Single treemap</button>
-      <button data-view="grid">All EU funders (grid)</button>
-    </div>
-    <div class="field"><label>Recipient region <span class="hint">(all providers)</span></label>
-      <div class="seg" data-group="region">
-        <button class="on" data-val="africa">Africa</button>
-        <button data-val="asia">Asia</button>
-        <button data-val="pacific">Pacific</button>
-        <button data-val="asia-pacific">Asia-Pacific</button>
-        <button data-val="all">All regions</button>
+<div class="app">
+  <aside class="side">
+    <div class="side-scroll">
+      <h1>Treemap builder</h1>
+      <p class="sub">Pick the parameters; the treemap updates as you go.</p>
+      <div class="tabs" id="viewTabs">
+        <button class="on" data-view="single">Single treemap</button>
+        <button data-view="grid">All EU funders (grid)</button>
       </div>
-    </div>
-    <div class="field"><label>…or a single recipient country <span class="hint">(all providers)</span></label>
-      <select id="recipient" class="donor-select">
-        <option value="">— choose a recipient country —</option>
-      </select>
-    </div>
-    <div class="field single-only"><label>…or a single provider <span class="hint">(all recipients)</span></label>
-      <select id="donor" class="donor-select">
-        <option value="">— choose a European donor —</option>
-      </select>
-      <div class="seg" id="providerSeg" style="margin-top:8px">
-        <button data-val="Taiwan">Taiwan <span class="hint" style="font-weight:600">(non-DAC · sparse)</span></button>
+      <div class="field"><label>Recipient region <span class="hint">(all providers)</span></label>
+        <div class="seg" data-group="region">
+          <button class="on" data-val="africa">Africa</button>
+          <button data-val="asia">Asia</button>
+          <button data-val="pacific">Pacific</button>
+          <button data-val="asia-pacific">Asia-Pacific</button>
+          <button data-val="all">All regions</button>
+        </div>
       </div>
-    </div>
-    <div class="field single-only"><label>Providers <span class="hint">(who funded it)</span></label>
-      <div class="seg" data-group="providers" data-default="eu">
-        <button class="on" data-val="eu">Team Europe</button>
-        <button data-val="all">All (incl. non-EU)</button>
+      <div class="field"><label>…or a single recipient country <span class="hint">(all providers)</span></label>
+        <select id="recipient" class="donor-select">
+          <option value="">— choose a recipient country —</option>
+        </select>
       </div>
-    </div>
-    <div class="field"><label>Scope</label>
-      <div class="seg" data-group="scope">
-        <button class="on" data-val="dig">Digital only</button>
-        <button data-val="all">Incl. non-digital</button>
+      <div class="field single-only"><label>…or a single provider <span class="hint">(all recipients)</span></label>
+        <select id="donor" class="donor-select">
+          <option value="">— choose a European donor —</option>
+        </select>
+        <div class="seg" id="providerSeg" style="margin-top:8px">
+          <button data-val="Taiwan">Taiwan <span class="hint" style="font-weight:600">(non-DAC · sparse)</span></button>
+        </div>
       </div>
-    </div>
-    <div class="field"><label>Metric</label>
-      <div class="seg" data-group="metric">
-        <button class="on" data-val="disb">Disbursements</button>
-        <button data-val="commit">Commitments</button>
+      <div class="field single-only"><label>Providers <span class="hint">(who funded it)</span></label>
+        <div class="seg" data-group="providers" data-default="eu">
+          <button class="on" data-val="eu">Team Europe</button>
+          <button data-val="all">All (incl. non-EU)</button>
+        </div>
       </div>
+      <div class="field"><label>Scope</label>
+        <div class="seg" data-group="scope">
+          <button class="on" data-val="dig">Digital only</button>
+          <button data-val="all">Incl. non-digital</button>
+        </div>
+      </div>
+      <div class="field"><label>Metric</label>
+        <div class="seg" data-group="metric">
+          <button class="on" data-val="disb">Disbursements</button>
+          <button data-val="commit">Commitments</button>
+        </div>
+      </div>
+
+      <details>
+        <summary>Advanced options</summary>
+        <div class="field"><label>Colour by</label>
+          <div class="seg" data-group="color" data-default="type">
+            <button class="on" data-val="type">Digital type</button>
+            <button data-val="funder">Funder group</button>
+            <button data-val="recipient">Recipient</button>
+          </div>
+        </div>
+        <div class="field"><label>Classification</label>
+          <div class="seg" data-group="class" data-default="hard">
+            <button class="on" data-val="hard">Hard (single label)</button>
+            <button data-val="weighted">Weighted %</button>
+          </div>
+        </div>
+        <div class="field single-only"><label>Show top</label>
+          <div class="seg" data-group="top" data-default="100">
+            <button data-val="25">25</button>
+            <button data-val="50">50</button>
+            <button class="on" data-val="100">100</button>
+            <button data-val="all">All</button>
+          </div>
+        </div>
+      </details>
     </div>
 
-    <details>
-      <summary>Advanced options</summary>
-      <div class="field"><label>Colour by</label>
-        <div class="seg" data-group="color" data-default="type">
-          <button class="on" data-val="type">Digital type</button>
-          <button data-val="funder">Funder group</button>
-          <button data-val="recipient">Recipient</button>
-        </div>
+    <div class="side-foot">
+      <div class="preview" id="preview"></div>
+      <div class="actions">
+        <button class="btn open" id="openBtn">Open in new tab ↗</button>
+        <button class="btn copy" id="copyBtn">Copy link</button>
       </div>
-      <div class="field"><label>Classification</label>
-        <div class="seg" data-group="class" data-default="hard">
-          <button class="on" data-val="hard">Hard (single label)</button>
-          <button data-val="weighted">Weighted %</button>
-        </div>
-      </div>
-      <div class="field single-only"><label>Show top</label>
-        <div class="seg" data-group="top" data-default="100">
-          <button data-val="25">25</button>
-          <button data-val="50">50</button>
-          <button class="on" data-val="100">100</button>
-          <button data-val="all">All</button>
-        </div>
-      </div>
-    </details>
-
-    <div class="preview" id="preview"></div>
-    <div class="actions">
-      <button class="btn open" id="openBtn">Open in new tab ↗</button>
-      <button class="btn copy" id="copyBtn">Copy link</button>
-      <span class="copied" id="copied">copied</span>
     </div>
-  </div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <iframe id="frame" title="Treemap preview"></iframe>
+    <div class="loading">Loading…</div>
+  </main>
 </div>
 <script>
   // European donors present in tm_donor_dig.js (alphabetical)
@@ -150,7 +177,12 @@
     Pacific: ["Fiji","Palau"]
   };
 
-  var sel = {view:"single", region:"africa", recipient:"", donor:"", providers:"eu", scope:"dig", metric:"disb", color:"type", class:"hard", top:"100"};
+  // The selection lives in `sel` and is mirrored in this page's own query string
+  // (non-default values only), so browser back/forward steps through earlier picks.
+  var DEFAULTS = {view:"single", region:"africa", recipient:"", donor:"", providers:"eu", scope:"dig", metric:"disb", color:"type", class:"hard", top:"100"};
+  var sel;
+
+  var provBtn = document.querySelector("#providerSeg button");
 
   // populate the donor dropdown
   var donorEl = document.getElementById("donor");
@@ -215,88 +247,150 @@
     return file + (qs.length ? "?" + qs.join("&") : "");
   }
 
-  function refresh(){ document.getElementById("preview").textContent = buildUrl(); }
+  // ---- live preview pane ------------------------------------------------
+  var frame = document.getElementById("frame");
+  var stage = document.getElementById("stage");
+  var shownUrl = null;
 
-  function clearRegionButtons(){
-    document.querySelectorAll('.seg[data-group="region"] button').forEach(function(x){ x.classList.remove("on"); });
+  // The embedded grid gets embed=builder so a funder click drills down here
+  // instead of opening a new tab. The shared/copied link stays clean.
+  function frameUrl(){
+    var u = buildUrl();
+    if (sel.view === "grid") u += (u.indexOf("?") === -1 ? "?" : "&") + "embed=builder";
+    return u;
   }
-  function activateRegion(val){
-    document.querySelectorAll('.seg[data-group="region"] button').forEach(function(x){
-      x.classList.toggle("on", x.dataset.val === val);
+
+  function showInFrame(url){
+    if (url === shownUrl) return;
+    stage.classList.add("busy");
+    // replace() after the first load: the iframe adds no history entries of its
+    // own, so each change is exactly one back/forward step (the builder's pushState)
+    if (shownUrl === null) frame.src = url;
+    else frame.contentWindow.location.replace(url);
+    shownUrl = url;
+  }
+  frame.addEventListener("load", function(){ stage.classList.remove("busy"); });
+
+  // ---- selection <-> this page's URL ------------------------------------
+  var ALL_RECIPS = [].concat.apply([], Object.keys(RECIPIENTS).map(function(r){ return RECIPIENTS[r]; }));
+  function segValues(group){
+    return Array.prototype.map.call(document.querySelectorAll('.seg[data-group="' + group + '"] button'),
+      function(b){ return b.dataset.val; });
+  }
+
+  // read the selection from the query string; unknown values fall back to the default
+  function selFromUrl(){
+    var p = new URLSearchParams(window.location.search), s = {};
+    Object.keys(DEFAULTS).forEach(function(k){
+      var v = p.get(k), ok;
+      if (v === null)            ok = false;
+      else if (k === "view")     ok = (v === "single" || v === "grid");
+      else if (k === "donor")    ok = (DONORS.indexOf(v) !== -1 || v === provBtn.dataset.val);
+      else if (k === "recipient") ok = (ALL_RECIPS.indexOf(v) !== -1);
+      else                       ok = (segValues(k).indexOf(v) !== -1);
+      s[k] = ok ? v : DEFAULTS[k];
     });
+    // region, country and provider exclude each other; the grid has no single provider
+    if (s.view === "grid" || s.recipient) s.donor = "";
+    return s;
   }
 
-  document.querySelectorAll(".seg").forEach(function(seg){
-    if (seg.id === "providerSeg") return;   // handled separately below
+  function selToQuery(){
+    var p = new URLSearchParams();
+    Object.keys(DEFAULTS).forEach(function(k){ if (sel[k] !== DEFAULTS[k]) p.set(k, sel[k]); });
+    var q = p.toString();
+    return q ? "?" + q : "";
+  }
+
+  // paint every control from `sel`
+  function syncUI(){
+    document.querySelectorAll("#viewTabs button").forEach(function(b){
+      b.classList.toggle("on", b.dataset.view === sel.view);
+    });
+    document.body.classList.toggle("view-grid", sel.view === "grid");
+    document.querySelectorAll(".seg[data-group]").forEach(function(seg){
+      var g = seg.dataset.group;
+      // region buttons go blank while a single country or provider is chosen
+      var blank = (g === "region" && (sel.donor || sel.recipient));
+      seg.querySelectorAll("button").forEach(function(b){
+        b.classList.toggle("on", !blank && b.dataset.val === sel[g]);
+      });
+    });
+    var euDonor = DONORS.indexOf(sel.donor) !== -1;
+    donorEl.value = euDonor ? sel.donor : ""; donorEl.classList.toggle("on", euDonor);
+    provBtn.classList.toggle("on", sel.donor === provBtn.dataset.val);
+    recEl.value = sel.recipient; recEl.classList.toggle("on", !!sel.recipient);
+  }
+
+  function render(){
+    document.getElementById("preview").textContent = buildUrl();
+    showInFrame(frameUrl());
+  }
+
+  // after a user change: repaint, record one history step, show the treemap
+  function update(){
+    syncUI();
+    var url = window.location.pathname + selToQuery();
+    if (url !== window.location.pathname + window.location.search) history.pushState(null, "", url);
+    render();
+  }
+
+  // back/forward: restore the selection of that history step
+  window.addEventListener("popstate", function(){ sel = selFromUrl(); syncUI(); render(); });
+
+  // ---- controls ---------------------------------------------------------
+  document.querySelectorAll(".seg[data-group]").forEach(function(seg){
     var group = seg.dataset.group;
     seg.querySelectorAll("button").forEach(function(b){
       b.addEventListener("click", function(){
-        seg.querySelectorAll("button").forEach(function(x){ x.classList.remove("on"); });
-        b.classList.add("on");
         sel[group] = b.dataset.val;
         // choosing a region clears any single-provider or single-country selection
-        if (group === "region"){
-          sel.donor = "";
-          donorEl.value = ""; donorEl.classList.remove("on");
-          provBtn.classList.remove("on");
-          sel.recipient = ""; recEl.value = ""; recEl.classList.remove("on");
-        }
-        refresh();
+        if (group === "region"){ sel.donor = ""; sel.recipient = ""; }
+        update();
       });
     });
   });
 
-  // donor dropdown: picking a donor overrides the region; clearing it restores the region
+  // donor dropdown: picking a donor overrides region and country; clearing it restores the region
   donorEl.addEventListener("change", function(){
     sel.donor = donorEl.value;
-    if (sel.donor){
-      donorEl.classList.add("on"); clearRegionButtons(); provBtn.classList.remove("on");
-      sel.recipient = ""; recEl.value = ""; recEl.classList.remove("on");
-    }
-    else { donorEl.classList.remove("on"); activateRegion(sel.region); }
-    refresh();
+    if (sel.donor) sel.recipient = "";
+    update();
   });
 
-  // recipient-country dropdown: picking a country overrides the region (all providers,
-  // that recipient); clearing it restores the region
+  // recipient-country dropdown: picking a country overrides region and provider
   recEl.addEventListener("change", function(){
     sel.recipient = recEl.value;
-    if (sel.recipient){
-      recEl.classList.add("on"); clearRegionButtons();
-      sel.donor = ""; donorEl.value = ""; donorEl.classList.remove("on"); provBtn.classList.remove("on");
-    }
-    else { recEl.classList.remove("on"); activateRegion(sel.region); }
-    refresh();
+    if (sel.recipient) sel.donor = "";
+    update();
   });
 
-  // Taiwan / non-DAC provider button (single provider, all recipients)
-  var provBtn = document.querySelector("#providerSeg button");
+  // Taiwan / non-DAC button toggles a single provider (all recipients)
   provBtn.addEventListener("click", function(){
-    if (provBtn.classList.contains("on")){
-      provBtn.classList.remove("on"); sel.donor = ""; activateRegion(sel.region);
-    } else {
-      provBtn.classList.add("on"); sel.donor = provBtn.dataset.val;
-      clearRegionButtons(); donorEl.value = ""; donorEl.classList.remove("on");
-      sel.recipient = ""; recEl.value = ""; recEl.classList.remove("on");
-    }
-    refresh();
+    sel.donor = (sel.donor === provBtn.dataset.val) ? "" : provBtn.dataset.val;
+    if (sel.donor) sel.recipient = "";
+    update();
   });
 
   // view tabs: Single treemap ↔ All EU funders (grid)
+  function setView(view){
+    sel.view = view;
+    if (view === "grid"){
+      // an "all funders" overview defaults to all recipients; drop any single provider
+      sel.region = "all"; sel.donor = ""; sel.recipient = "";
+    }
+  }
   document.querySelectorAll("#viewTabs button").forEach(function(b){
-    b.addEventListener("click", function(){
-      document.querySelectorAll("#viewTabs button").forEach(function(x){ x.classList.remove("on"); });
-      b.classList.add("on");
-      sel.view = b.dataset.view;
-      document.body.classList.toggle("view-grid", sel.view === "grid");
-      if (sel.view === "grid"){
-        // an "all funders" overview defaults to all recipients; drop any single provider
-        sel.region = "all"; activateRegion("all");
-        sel.donor = ""; donorEl.value = ""; donorEl.classList.remove("on"); provBtn.classList.remove("on");
-        sel.recipient = ""; recEl.value = ""; recEl.classList.remove("on");
-      }
-      refresh();
-    });
+    b.addEventListener("click", function(){ setView(b.dataset.view); update(); });
+  });
+
+  // drill-down from the embedded grid: show that funder's single treemap
+  // (all recipients, as the single-provider control does), keeping scope/metric/colour
+  window.addEventListener("message", function(e){
+    if (e.source !== frame.contentWindow || !e.data || e.data.type !== "treemap-drill") return;
+    setView("single");
+    sel.donor = e.data.donor; sel.recipient = "";
+    update();
   });
 
   document.getElementById("openBtn").addEventListener("click", function(){
@@ -304,12 +398,16 @@
   });
   document.getElementById("copyBtn").addEventListener("click", function(){
     var abs = new URL(buildUrl(), window.location.href).href;
+    var btn = this;
     navigator.clipboard.writeText(abs).then(function(){
-      var c = document.getElementById("copied"); c.classList.add("show");
-      setTimeout(function(){ c.classList.remove("show"); }, 1400);
+      btn.textContent = "Copied ✓";
+      setTimeout(function(){ btn.textContent = "Copy link"; }, 1400);
     });
   });
-  refresh();
+
+  sel = selFromUrl();
+  syncUI();
+  render();
 </script>
 </body>
 </html>
