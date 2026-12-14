@@ -259,3 +259,12 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
 - Method: walk each model's `baseModels` up to its root. The family is the root's org. Gemma is `google/*gemma*`, Phi is `microsoft/*phi*`, gpt-oss is `openai/gpt-oss*`, GLM is `zai-org` plus `THUDM`, FLUX is `black-forest-labs`, Kimi is `moonshotai`, SmolLM is `HuggingFaceTB`. A merge with k parents gives 1/k to each, carried down to its descendants. `rel` is the model's own relation. Negative 2026 deltas count as 0.
 - Data: `data/families.csv`, 44 rows, family by relation. Built by `~/Desktop/Workbench/hf-base-models-2026/scripts/build.py`. Malte's numbers reproduce on 34 of 40 bars. Ours fix repos renamed in 2026, which his name match gave 0 growth. SmolLM is added as an 11th family. About 71% of its 2026 count is robot policies built on `lerobot/smolvla_base`.
 - Edits against his file: Arial and his colours replaced by `../shared/theme.css` and the AIW palette. Embedded d3 and HF logo removed. Org badges per family in `icons/`, from Day 01 plus Moonshot AI's HF avatar. The footnote and subtitle are removed. The headline is data-driven, in the house sans font, left-aligned, with the leader's logo and name in `#2756d3`. It fades into the bottom-right quarter of the plot when the animation ends. Every row grows the way his Qwen bar did, colour by colour, while the x axis starts at the smallest row and widens live. The six-button switch is split into Models / Downloads / Likes and 2026 / All time, with Day 09's Play / Skip button at the end of that row. Family names are 1.2 times the value labels.
+
+## Day 19: AI apps (Spaces) on Hugging Face, running total
+
+- Source: live AI World chart `https://aiworld.eu/hf/totals/viz.html`, Spaces view, copied 2026-12-14. The live template had not changed since Day 10.
+- Snapshot: Hugging Face weekly snapshot 2026-12-09. Data generated 2026-12-13T06:21:56Z. Series 2022-03-02 to 2026-12-09, 1,744 days per type. Spaces at the snapshot: 1,554,005.
+- Embed: `19-hf-spaces/viz.html?view=spaces&controls=0&color=aiw`.
+- Params: same as Day 2.
+- Edits: the same five edits as Day 2. `viz.html` is byte for byte the same file as `02-hf-models/viz.html` and `10-hf-datasets/viz.html`. Only `data.json` differs.
+- Known: at 390 px wide two release labels drop (ZeroGPU, HuggingChat), with an "unplaced spaces" warning. The live page does the same.
