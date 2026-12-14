@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Who wrote the top 50 Hugging Face Daily Papers of 2026</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container3 { grid-row: 2; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 2; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 280px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 4px; }
+#tooltip .t-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; font-variant-numeric: tabular-nums; }
+#tooltip .t-num { text-align: right; }
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+.arc { stroke: var(--paper); stroke-width: 1px; cursor: pointer; transition: opacity 0.15s ease; }
+.arc.dim { opacity: 0.3; }
+.ring-label { pointer-events: none; }
+.ring-label.r1 { fill: #fff; font-weight: var(--fw-title); }
+.ring-label.r1.tight { fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 2.5px; stroke-linejoin: round; }
+.ring-label.r2 { fill: var(--ink-2); font-weight: var(--fw-emphasis); }
+.centre-hit { fill: transparent; }
+.centre-hit.clearable { cursor: pointer; }
+.centre-name { font-weight: var(--fw-title); fill: var(--ink); }
+.centre-sub { fill: var(--muted); font-variant-numeric: tabular-nums; }
+.ring-logo { pointer-events: none; }
+#tooltip.pinned { pointer-events: auto; }
+#tooltip .t-logo { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: -6px; margin-right: 6px; }
+#tooltip a.t-src { color: inherit; text-decoration: none; }
+#tooltip a.t-src:hover span:first-child { text-decoration: underline; color: var(--ink); }
+#tooltip .t-src { display: grid; grid-template-columns: 1fr auto; gap: 10px; font-size: 11px; color: var(--muted); }
+#tooltip .t-src span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tooltip .t-src.head { margin-top: 4px; padding-top: 3px; border-top: 1px solid var(--rule); }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container3, #container4 { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Sunburst of the top 50 Hugging Face Daily Papers of 2026 by upvotes, split by region, then organisation, then paper">
+    </div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/papers" target="_blank" rel="noopener">Hugging Face Daily Papers</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script src="./data.js"></script>
+<script>
+(function () {
+  const HOUSE = {
+    font: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif'
+  };
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+
+  const REGION_COLOR = { "China": "#4F73B3", "United States": "#ED7577", "Europe": "#F6AD69", "Rest of the world": "#2A9D8F" };
+  const TINT = [0, 0, 0.4, 0.64];
+  const PHONE = 600;
+  const TAU = 2 * Math.PI;
+  const FLAG = { "China": "icons/flag-cn.svg", "United States": "icons/flag-us.svg", "Europe": "icons/flag-eu.svg", "Rest of the world": "icons/globe.svg" };
+  const LOGO = {
+    "Moonshot AI": "../14-hf-base-models/icons/moonshotai.webp",
+    "Alibaba": "../01-hf-orgs/icons/alibaba.jpeg",
+    "DeepSeek": "../14-hf-base-models/icons/deepseek.png",
+    "Baidu": "../01-hf-orgs/icons/baidu.jpeg",
+    "ByteDance": "../01-hf-orgs/icons/bytedance.jpeg",
+    "Zhipu AI": "../14-hf-base-models/icons/zai.png",
+    "MiniMax": "../01-hf-orgs/icons/minimax.jpeg",
+    "Tencent": "../01-hf-orgs/icons/tencent.jpeg",
+    "Google": "../14-hf-base-models/icons/google.jpeg",
+    "Microsoft": "../14-hf-base-models/icons/microsoft.jpeg",
+    "NVIDIA": "../01-hf-orgs/icons/nvidia.jpeg",
+    "Meta": "../14-hf-base-models/icons/meta.png",
+    "Allen Institute for AI": "../01-hf-orgs/icons/ai2.png",
+    "Peking University": "icons/pku.webp",
+    "StepFun": "icons/stepfun.webp",
+    "Tsinghua University": "icons/tsinghua.png",
+    "Fudan University": "icons/fudan.webp",
+    "Shanghai Jiao Tong University": "icons/sjtu.webp",
+    "Meituan": "icons/meituan.webp",
+    "Apodex": "icons/apodex.webp",
+    "China Telecom": "icons/teleai.webp",
+    "University of Chinese Academy of Sciences": "icons/ucas.webp",
+    "University of Hong Kong": "icons/hku.webp",
+    "University of Illinois Urbana-Champaign": "icons/uiuc.webp",
+    "Pathway": "icons/pathway.webp",
+    "Salesforce": "icons/salesforce.webp",
+    "Lightricks": "icons/lightricks.webp",
+    "MiroMind": "icons/miromind.webp",
+    "0G Labs": "icons/0g-labs.webp",
+    "Amazon": "icons/amazon.webp",
+    "Auburn University": "icons/auburn-university.webp",
+    "Beihang University": "icons/beihang-university.webp",
+    "Bielik AI": "icons/bielik-ai.webp",
+    "Carnegie Mellon University": "icons/carnegie-mellon-university.webp",
+    "Central South University": "icons/central-south-university.webp",
+    "China University of Petroleum (East China)": "icons/china-university-of-petroleum-east-china.webp",
+    "Chinese Academy of Sciences": "icons/chinese-academy-of-sciences.webp",
+    "Chinese University of Hong Kong": "icons/chinese-university-of-hong-kong.webp",
+    "Columbia University": "icons/columbia-university.webp",
+    "Cornell University": "icons/cornell-university.webp",
+    "Cortex AI": "icons/cortex-ai.webp",
+    "East China Normal University": "icons/east-china-normal-university.webp",
+    "Hangzhou Dianzi University": "icons/hangzhou-dianzi-university.webp",
+    "Harvard University": "icons/harvard-university.webp",
+    "Huazhong University of Science and Technology": "icons/huazhong-university-of-science-and-techn.webp",
+    "IQuest Research": "icons/iquest-research.webp",
+    "Imperial College London": "icons/imperial-college-london.webp",
+    "Institute for Advanced Algorithms Research": "icons/institute-for-advanced-algorithms-resear.webp",
+    "Johns Hopkins University": "icons/johns-hopkins-university.webp",
+    "LLaMA-Factory Team": "icons/llama-factory-team.webp",
+    "Langboat": "icons/langboat.webp",
+    "Lanzhou University": "icons/lanzhou-university.webp",
+    "Nanjing University": "icons/nanjing-university.webp",
+    "Nanyang Technological University": "icons/nanyang-technological-university.webp",
+    "National University of Singapore": "icons/national-university-of-singapore.webp",
+    "New York University": "icons/new-york-university.webp",
+    "Northeastern University": "icons/northeastern-university.webp",
+    "Princeton University": "icons/princeton-university.webp",
+    "QuantaAlpha": "icons/quantaalpha.webp",
+    "Renmin University of China": "icons/renmin-university-of-china.webp",
+    "Sber": "icons/sber.webp",
+    "Shanghai Innovation Institute": "icons/shanghai-innovation-institute.webp",
+    "Shengshu Technology": "icons/shengshu-technology.webp",
+    "Sichuan University": "icons/sichuan-university.webp",
+    "Stanford University": "icons/stanford-university.webp",
+    "Sun Yat-sen University": "icons/sun-yat-sen-university.webp",
+    "Technical University of Munich": "icons/technical-university-of-munich.webp",
+    "Texas A&M University": "icons/texas-a-m-university.webp",
+    "UC Berkeley": "icons/uc-berkeley.webp",
+    "UC Irvine": "icons/uc-irvine.webp",
+    "UC San Diego": "icons/uc-san-diego.webp",
+    "UCLA": "icons/ucla.webp",
+    "UNC Chapel Hill": "icons/unc-chapel-hill.webp",
+    "UniPat AI": "icons/unipat-ai.webp",
+    "University of British Columbia": "icons/university-of-british-columbia.webp",
+    "University of Edinburgh": "icons/university-of-edinburgh.webp",
+    "University of Electronic Science and Technology of China": "icons/university-of-electronic-science-and-tec.webp",
+    "University of Manchester": "icons/university-of-manchester.webp",
+    "University of Michigan": "icons/university-of-michigan.webp",
+    "University of Oxford": "icons/university-of-oxford.webp",
+    "University of Pennsylvania": "icons/university-of-pennsylvania.webp",
+    "University of Science and Technology of China": "icons/university-of-science-and-technology-of-.webp",
+    "University of Southern California": "icons/university-of-southern-california.webp",
+    "University of Texas at Austin": "icons/university-of-texas-at-austin.webp",
+    "University of Washington": "icons/university-of-washington.webp",
+    "University of Waterloo": "icons/university-of-waterloo.webp",
+    "University of Wisconsin-Madison": "icons/university-of-wisconsin-madison.webp",
+    "Washington University in St. Louis": "icons/washington-university-in-st-louis.webp",
+    "Westlake University": "icons/westlake-university.webp",
+    "Xi'an Jiaotong University": "icons/xi-an-jiaotong-university.webp",
+    "Xiaomi": "icons/xiaomi.webp",
+    "Yale University": "icons/yale-university.webp",
+    "Zhejiang University": "icons/zhejiang-university.webp",
+    "miHoYo": "icons/mihoyo.webp",
+    "xbench": "icons/xbench.webp"
+  };
+  const fmtP = v => {
+    if (!(v > 0)) return "0";
+    if (v >= 1) return d3.format(".1f")(v).replace(/\.0$/, "");
+    const s = d3.format(".2f")(v);
+    return s === "0.00" ? "<0.01" : s.replace(/0$/, "");
+  };
+  const fmtN = d3.format(",");
+
+  const vizContainer = document.getElementById("viz");
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+
+  let root, TOTAL = 50;
+  let svg, gArcs, gLabels, gCentre, centreBody, centreHit;
+  let geo = null;
+  let hover = null, pinned = null, lastPointerType = "mouse";
+
+  const measureText = (text, size, weight) => {
+    const ctx = measureText.ctx || (measureText.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.font = `${weight} ${size}px ${HOUSE.font}`;
+    return ctx.measureText(text).width;
+  };
+  const regionOf = d => d.depth === 1 ? d : d.depth === 2 ? d.parent : d.parent.parent;
+  const colorOf = d => {
+    const base = REGION_COLOR[regionOf(d).data.name] || "#9ca3af";
+    return d3.interpolateRgb(base, "#fff")(TINT[d.depth]);
+  };
+  const papersLabel = v => `${fmtP(v)} paper${fmtP(v) === "1" ? "" : "s"}`;
+  const paperUrl = id => `https://huggingface.co/papers/${encodeURIComponent(id)}`;
+  const openPaper = d => { if (d.data.id) window.open(paperUrl(d.data.id), "_blank", "noopener"); };
+  const pct = v => { const p = 100 * v / TOTAL; return `${p >= 1 ? Math.round(p) : d3.format(".1~f")(p)}%`; };
+
+  function layout() {
+    const rect = vizContainer.getBoundingClientRect();
+    const W = Math.max(280, rect.width), H = Math.max(220, rect.height);
+    const phone = W < PHONE;
+    const R = Math.max(80, Math.min(W / 2 - 8, H / 2 - 6));
+    const cx = W / 2, cy = H / 2;
+    const bands = (phone ? [[0, 0.3], [0.31, 0.57], [0.58, 0.8], [0.81, 1]] : [[0, 0.36], [0.37, 0.58], [0.59, 0.8], [0.81, 1]]).map(([a, b]) => [a * R, b * R]);
+    return { W, H, phone, cx, cy, R, bands };
+  }
+
+  const ang = x => x * TAU;
+  const span = d => [ang(d.x0), ang(d.x1)];
+  const arcGen = d3.arc().padAngle(0).cornerRadius(0);
+  function pathOf(d) {
+    const [a0, a1] = span(d);
+    if (a1 - a0 <= 1e-4) return null;
+    const [r0, r1] = geo.bands[d.depth];
+    return arcGen({ startAngle: a0, endAngle: a1, innerRadius: r0, outerRadius: r1 });
+  }
+
+  function wrap(text, size, weight, width) {
+    const words = text.split(/\s+/), lines = [];
+    let cur = "";
+    words.forEach(w => {
+      const next = cur ? cur + " " + w : w;
+      if (cur && measureText(next, size, weight) > width) { lines.push(cur); cur = w; } else cur = next;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+  function inSector(x, y, r0, r1, a0, a1) {
+    const r = Math.hypot(x, y);
+    let a = Math.atan2(x, -y);
+    if (a < 0) a += TAU;
+    return r >= r0 && r <= r1 && a >= a0 && a <= a1;
+  }
+  function labelFor(d) {
+    if (d.depth === 1) {
+      const top = geo.phone ? 11 : 13;
+      for (let fs = top; fs >= top - 2; fs--) {
+        const L = labelAt(d, fs);
+        if (L) return L;
+      }
+      const [r0, r1] = geo.bands[1];
+      const [c0, c1] = span(d);
+      if (c1 - c0 < 1e-3) return null;
+      const room = r1 - r0 - 8, mid = (c0 + c1) / 2, rm = (r0 + r1) / 2;
+      for (let fs = top - 1; fs >= 8; fs--) {
+        const lines = wrap(d.data.name, fs, 700, room);
+        if (lines.length <= 2 && d3.max(lines, l => measureText(l, fs, 700)) <= room) return { kind: "r", lines, mid, rm, fs, tight: (c1 - c0) * r0 < lines.length * fs * 1.1 };
+      }
+      return { kind: "r", lines: [d.data.name], mid, rm, fs: 8, tight: true };
+    }
+    return labelAt(d, geo.phone ? 9 : 11);
+  }
+  function labelAt(d, fs) {
+    const [a0, a1] = span(d);
+    if (a1 - a0 < 1e-3) return null;
+    const [r0, r1] = geo.bands[d.depth];
+    const weight = d.depth === 1 ? 700 : 600;
+    const mid = a1 - a0 > TAU - 1e-3 ? 0 : (a0 + a1) / 2, rm = (r0 + r1) / 2;
+    const pad = 3;
+    const lineH = fs * 1.15;
+    const tries = [];
+    if (d.depth === 1 || a1 - a0 > 0.2) {
+      [1, 2].forEach(n => {
+        const lines = n === 1 ? [d.data.name] : wrap(d.data.name, fs, weight, measureText(d.data.name, fs, weight) * 0.6);
+        if (lines.length !== n) return;
+        const w = d3.max(lines, l => measureText(l, fs, weight)), h = n * lineH;
+        const x = rm * Math.sin(mid), y = -rm * Math.cos(mid);
+        const ok = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].every(([sx, sy]) => inSector(x + sx * (w / 2 + pad), y + sy * (h / 2 + pad), r0, r1, a0, a1));
+        if (ok) tries.push({ kind: "h", lines, x, y, fs });
+      });
+    }
+    const room = r1 - r0 - 2 * pad;
+    [[d.data.name], wrap(d.data.name, fs, weight, room)].forEach(lines => {
+      if (lines.length > 2 || d3.max(lines, l => measureText(l, fs, weight)) > room) return;
+      if ((a1 - a0) * (r0 + pad) >= lines.length * lineH * (lines.length > 1 ? 1.25 : 1)) tries.push({ kind: "r", lines, mid, rm, fs });
+    });
+    return tries[0] || null;
+  }
+
+  function logoFor(d) {
+    if (d.depth !== 2 || !LOGO[d.data.name]) return null;
+    const a0 = ang(d.x0), a1 = ang(d.x1);
+    const [r0, r1] = geo.bands[2];
+    const rm = (r0 + r1) / 2, mid = (a0 + a1) / 2;
+    const s = Math.min((r1 - r0) * 0.72, (a1 - a0) * rm * 0.82, geo.phone ? 28 : 40);
+    if (s < (geo.phone ? 12 : 15)) return null;
+    return { x: rm * Math.sin(mid), y: -rm * Math.cos(mid), s };
+  }
+
+  function drawLogos() {
+    const nodes = root.descendants().filter(d => d.depth === 2 && LOGO[d.data.name]);
+    const g = gLabels.selectAll("g.ring-logo").data(nodes, d => d.data.key).join(enter => {
+      const e = enter.append("g").attr("class", "ring-logo").attr("opacity", 0);
+      e.append("circle").attr("fill", "#fff");
+      e.append("image").attr("href", d => LOGO[d.data.name]).attr("clip-path", "url(#logo-clip)").attr("preserveAspectRatio", "xMidYMid slice");
+      return e;
+    });
+    g.each(function (d) {
+      const L = logoFor(d);
+      d.logo = !!L;
+      const t = d3.select(this);
+      if (!L) { t.attr("opacity", 0); return; }
+      t.attr("opacity", 1).attr("transform", `translate(${L.x},${L.y})`);
+      t.select("circle").attr("r", L.s / 2 + 1.5);
+      t.select("image").attr("x", -L.s / 2).attr("y", -L.s / 2).attr("width", L.s).attr("height", L.s);
+    });
+  }
+
+  function drawLabels() {
+    drawLogos();
+    const nodes = root.descendants().filter(d => d.depth >= 1 && d.depth <= 2);
+    const lab = gLabels.selectAll("text.ring-label").data(nodes, d => d.data.key);
+    const all = lab.enter().append("text").attr("class", d => `ring-label r${d.depth}`).attr("text-anchor", "middle").attr("opacity", 0).merge(lab);
+    all.each(function (d) {
+      const t = d3.select(this);
+      const L = d.logo ? null : labelFor(d);
+      const show = !!L;
+      if (!L) { t.attr("opacity", 0).text(""); return; }
+      t.attr("font-size", L.fs).attr("opacity", show ? 1 : 0).classed("tight", !!L.tight);
+      if (L.kind === "h") {
+        t.attr("transform", `translate(${L.x},${L.y})`);
+        const sp = t.selectAll("tspan").data(L.lines);
+        sp.exit().remove();
+        sp.enter().append("tspan").merge(sp).attr("x", 0).attr("dy", (l, i) => i === 0 ? `${0.35 - (L.lines.length - 1) * 0.575}em` : "1.15em").text(l => l);
+      } else {
+        const deg = L.mid * 180 / Math.PI;
+        const flip = deg > 180;
+        t.attr("transform", `rotate(${deg - 90}) translate(${L.rm},0) rotate(${flip ? 180 : 0})`);
+        const sp = t.selectAll("tspan").data(L.lines);
+        sp.exit().remove();
+        sp.enter().append("tspan").merge(sp).attr("x", 0).attr("dy", (l, i) => i === 0 ? `${0.35 - (L.lines.length - 1) * 0.575}em` : "1.15em").text(l => l);
+      }
+    });
+  }
+
+  function related(a, b) {
+    if (!a) return true;
+    if (a.depth === 3) return b.depth === 3 ? b.data.id === a.data.id : b.descendants().some(x => x.data.id === a.data.id);
+    return a.ancestors().includes(b) || b.ancestors().includes(a);
+  }
+  function applyFocus() {
+    const target = hover || pinned || null;
+    gArcs.selectAll("path.arc").classed("dim", d => !related(target, d));
+    setCentre(target);
+  }
+
+  function sources(node) {
+    const by = new Map();
+    node.leaves().forEach(l => {
+      const k = l.data.id || l.data.name;
+      const o = by.get(k) || { title: l.data.name, id: l.data.id, share: 0 };
+      o.share += l.value;
+      by.set(k, o);
+    });
+    return Array.from(by.values()).sort((a, b) => b.share - a.share);
+  }
+  function sourceLines(node, max) {
+    const all = sources(node);
+    const shown = all.slice(0, max);
+    const lines = shown.map(s => ({ title: s.title, id: s.id, share: fmtP(s.share) }));
+    if (all.length > shown.length) lines.push({ more: `+${all.length - shown.length} more` });
+    return lines;
+  }
+
+  function setCentre(d) {
+    if (!geo) return;
+    const node = d;
+    const r0 = geo.bands[0][1];
+    let name, sub, logo = null, flag = null;
+    if (!node) { name = `Top ${TOTAL} papers`; sub = ""; }
+    else if (node.depth === 3) { name = node.parent.data.name; sub = `${fmtP(node.value)} of one paper`; logo = LOGO[name]; }
+    else if (node.depth === 1) { name = node.data.name; sub = pct(node.value); flag = FLAG[name]; }
+    else { name = node.data.name; sub = papersLabel(node.value); logo = LOGO[name]; }
+    const nfs = Math.max(11, Math.min(geo.phone ? 15 : 17, r0 * 0.16));
+    const sfs = Math.max(10, nfs * (node && node.depth === 1 ? 0.95 : 0.78));
+    const ls = logo ? r0 * (geo.phone ? 0.62 : 0.8) : flag ? Math.min(30, r0 * 0.26) : 0;
+    const dfs = Math.max(14, Math.min(36, r0 * 0.3));
+    let lines = node ? wrap(name, nfs, 700, r0 * 1.5) : [`Top ${TOTAL}`, "Papers"];
+    if (lines.length > 2) lines = [lines[0], lines.slice(1).join(" ")];
+    const items = [];
+    if (ls) items.push({ kind: logo ? "logo" : "flag", h: ls + 6 });
+    lines.forEach(l => items.push({ kind: "name", text: l, fs: node ? nfs : dfs, h: (node ? nfs : dfs) * 1.15 }));
+    if (sub) items.push({ kind: "sub", text: sub, h: sfs * 1.4 });
+    const total = d3.sum(items, i => i.h);
+    let y = -total / 2;
+    items.forEach(i => { i.y = y; y += i.h; });
+    centreBody.selectAll("*").remove();
+    const room = (top, bottom) => 2 * Math.sqrt(Math.max(0, r0 * r0 - Math.max(Math.abs(top), Math.abs(bottom)) ** 2)) - 14;
+    const fit = (t, text, w) => {
+      let s = text;
+      t.text(s);
+      while (s.length && t.node().getComputedTextLength() > w) {
+        s = s.slice(0, -1).trimEnd();
+        t.text(s ? s + "…" : "");
+      }
+    };
+    items.forEach(i => {
+      if (i.kind === "logo") {
+        centreBody.append("image").attr("href", logo).attr("x", -ls / 2).attr("y", i.y).attr("width", ls).attr("height", ls).attr("clip-path", "url(#logo-clip)").attr("preserveAspectRatio", "xMidYMid slice");
+      } else if (i.kind === "flag") {
+        const fw = ls * 1.5;
+        centreBody.append("image").attr("href", flag).attr("x", -fw / 2).attr("y", i.y).attr("width", fw).attr("height", ls).attr("preserveAspectRatio", "xMidYMid meet");
+      } else if (i.kind === "name" || i.kind === "sub") {
+        const fs = i.kind === "name" ? i.fs : sfs;
+        const base = i.y + i.h * 0.78;
+        const t = centreBody.append("text").attr("class", i.kind === "name" ? "centre-name" : "centre-sub").attr("text-anchor", "middle").attr("font-size", fs).attr("y", base);
+        fit(t, i.text, room(base - fs * 0.8, base + fs * 0.25));
+      }
+    });
+    centreHit.attr("r", r0).classed("clearable", !!pinned);
+  }
+
+  function draw() {
+    geo = layout();
+    const { W, H, cx, cy } = geo;
+    svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+    gCentre.attr("transform", `translate(${cx},${cy})`);
+    gArcs.attr("transform", `translate(${cx},${cy})`);
+    gLabels.attr("transform", `translate(${cx},${cy})`);
+    gArcs.selectAll("path.arc").each(function (d) {
+      const p = pathOf(d);
+      const [a0, a1] = span(d);
+      d3.select(this).attr("d", p || "").attr("visibility", p ? "visible" : "hidden")
+        .style("stroke-width", Math.max(0.15, Math.min(1, (a1 - a0) * geo.bands[d.depth][0] * 0.25)) + "px");
+    });
+    drawLabels();
+    applyFocus();
+  }
+
+  function positionTooltip(x, y) {
+    const r = tooltip.getBoundingClientRect();
+    const box = vizContainer.getBoundingClientRect();
+    const out = geo && x < box.left + geo.cx;
+    let left = out ? x - 14 - r.width : x + 14, top = y - 24;
+    if (left < 4) left = x + 14;
+    if (left + r.width > window.innerWidth - 4) left = x - 14 - r.width;
+    if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+    if (top < 4) top = 4;
+    tooltip.style.left = Math.max(4, Math.min(left, window.innerWidth - 4 - r.width)) + "px";
+    tooltip.style.top = top + "px";
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const row = (k, v) => `<div class="t-row"><span>${k}</span><span class="t-num">${v}</span></div>`;
+  function tooltipHtml(d) {
+    const sw = `<span class="t-sw" style="background:${REGION_COLOR[regionOf(d).data.name] || "#9ca3af"}"></span>`;
+    const src = d.depth < 3 ? sourceLines(d, d.depth === 2 ? 6 : 4).map((l, i) => {
+      const cls = `t-src${i === 0 ? " head" : ""}`;
+      if (l.more) return `<div class="${cls}"><span>${l.more}</span><span></span></div>`;
+      const inner = `<span>${esc(l.title)}</span><span>${l.share}</span>`;
+      return l.id ? `<a class="${cls}" href="${paperUrl(l.id)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="${cls}">${inner}</div>`;
+    }).join("") : "";
+    const org = d.depth === 3 ? d.parent : d;
+    const logo = d.depth > 1 && LOGO[org.data.name] ? `<img class="t-logo" src="${LOGO[org.data.name]}" alt="">` : "";
+    if (d.depth === 1) return `<span class="t-name">${sw}${esc(d.data.name)}</span>${row("Papers", fmtP(d.value))}${row(`Share of top ${TOTAL}`, pct(d.value))}${src}`;
+    if (d.depth === 2) return `<span class="t-name">${logo || sw}${esc(d.data.name)}</span>${row("Region", esc(d.parent.data.name))}${row("Papers", fmtP(d.value))}${src}`;
+    return `<span class="t-name">${esc(d.data.name)}</span>${row("Upvotes", d.data.upvotes != null ? fmtN(d.data.upvotes) : "n/a")}${row("Organisation", `${logo || sw}${esc(d.parent.data.name)}`)}${row("Share of the paper", fmtP(d.value))}`;
+  }
+  function showTip(d, e) {
+    tooltip.innerHTML = tooltipHtml(d);
+    tooltip.style.opacity = 1;
+    positionTooltip(e.clientX, e.clientY);
+  }
+  function hideTip() { tooltip.style.opacity = 0; tooltip.classList.remove("pinned"); }
+
+  function setLabel() {
+    const parts = root.children.map(r => `${r.data.name} ${fmtP(r.value)}`).join(", ");
+    vizContainer.setAttribute("aria-label", `Sunburst of the top ${TOTAL} Hugging Face Daily Papers of 2026 by upvotes. Each paper is split across its organisations by author share. Papers by region: ${parts}.`);
+  }
+  function pin(d, e) {
+    pinned = d && d !== pinned ? d : null;
+    hover = null;
+    applyFocus();
+    if (pinned && e && (pinned.depth < 3 || lastPointerType !== "mouse")) {
+      showTip(pinned, e);
+      tooltip.classList.add("pinned");
+    } else hideTip();
+  }
+
+  function init() {
+    const D = window.DATA;
+    if (!D || !D.tree || !(D.tree.children || []).length) throw new Error("no data in data.js");
+    root = d3.hierarchy(D.tree).sum(d => d.children && d.children.length ? 0 : Math.max(0, +d.value || 0));
+    root.descendants().forEach(d => { d.data.key = d.ancestors().reverse().map((a, i) => a.data.id || a.data.name || i).join("|"); });
+    root.children.sort((a, b) => Object.keys(REGION_COLOR).indexOf(a.data.name) - Object.keys(REGION_COLOR).indexOf(b.data.name));
+    d3.partition().size([1, 1])(root);
+    const ids = new Set(root.leaves().map(d => d.data.id));
+    TOTAL = (D.meta && +D.meta.papers) || ids.size || Math.round(root.value);
+
+    svg = d3.select(vizContainer).append("svg");
+    gArcs = svg.append("g");
+    gLabels = svg.append("g");
+    gCentre = svg.append("g");
+    centreHit = gCentre.append("circle").attr("class", "centre-hit");
+    centreBody = gCentre.append("g").attr("pointer-events", "none");
+    svg.append("defs").append("clipPath").attr("id", "logo-clip").attr("clipPathUnits", "objectBoundingBox")
+      .append("circle").attr("cx", 0.5).attr("cy", 0.5).attr("r", 0.5);
+    centreHit.on("click", e => { e.stopPropagation(); if (pinned) pin(null); });
+
+    gArcs.selectAll("path.arc").data(root.descendants().filter(d => d.depth > 0), d => d.data.key).join("path")
+      .attr("class", "arc").attr("fill", colorOf)
+      .on("pointerenter pointermove", function (e, d) {
+        if (e.pointerType !== "mouse") return;
+        if (hover !== d) { hover = d; applyFocus(); }
+        if (!pinned) showTip(d, e);
+      })
+      .on("pointerleave", e => { if (e.pointerType !== "mouse") return; hover = null; applyFocus(); if (!pinned) hideTip(); })
+      .on("click", (e, d) => {
+        e.stopPropagation();
+        if (d.depth === 3 && (lastPointerType === "mouse" || pinned === d)) { openPaper(d); return; }
+        pin(d, e);
+      });
+    svg.on("click", () => { if (pinned) pin(null); });
+
+    document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; }, true);
+    setLabel();
+    draw();
+    let frame = null;
+    const onResize = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { frame = null; draw(); });
+    };
+    window.addEventListener("resize", onResize);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(onResize).observe(vizContainer);
+  }
+
+  try { init(); }
+  catch (err) { vizContainer.innerHTML = `<div class="error-message">The chart could not be drawn: ${esc(err.message)}</div>`; }
+})();
+</script>
+</body>
+</html>
