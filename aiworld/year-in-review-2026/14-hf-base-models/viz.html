@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Models on Hugging Face built on each base model family</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+#container-switch { grid-row: 3; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px clamp(8px, 2vw, 24px); padding: 2px 12px 4px; }
+#container3 { grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 4; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#title-block { position: absolute; z-index: 5; box-sizing: border-box; visibility: hidden; pointer-events: none; }
+#title-block.placed { visibility: visible; }
+.chart-title .lead { color: var(--accent); white-space: nowrap; }
+.chart-title .lead-logo { height: 0.85em; width: 0.85em; margin-right: 0.22em; vertical-align: -0.08em; object-fit: contain; }
+.chart-title { margin: 0; font-family: var(--font); font-weight: var(--fw-title); line-height: 1.2; color: var(--ink); text-align: left; text-shadow: var(--halo); pointer-events: none; opacity: 0; transition: opacity 0.6s ease; }
+.chart-title.on { opacity: 1; }
+.chart-title.instant { transition: none; }
+:root { --aiw-blue: #1D3F9E; }
+.play-button { display: inline-flex; align-items: center; gap: 6px; padding: clamp(3px, 0.6vh, 6px) clamp(10px, 1.2vw, 14px); font-size: var(--fs-control); font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.play-button svg { width: 10px; height: 10px; fill: currentColor; }
+#container-switch .play-button { justify-content: center; min-width: 5.6em; gap: clamp(4px, 0.625vw, 8px); padding: clamp(4px, 0.8vh, 8px) clamp(9px, 1.4vw, 16px); font-size: var(--fs-control); color: #fff; background: var(--aiw-blue); border: 1px solid var(--aiw-blue); }
+#container-switch .play-button svg { width: clamp(8px, 0.9vw, 11px); height: clamp(8px, 0.9vw, 11px); fill: #fff; }
+#container-switch .play-button:hover { filter: brightness(0.85); }
+#container-switch .play-button:focus-visible { outline: 2px solid var(--aiw-blue); outline-offset: 2px; }
+.selector-group { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px); padding: clamp(2px, 0.4vw, 4px); max-width: 100%; flex-shrink: 1; min-width: 0; }
+.selector-pill { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.selector-button { position: relative; z-index: 1; border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px); font-size: var(--fs-control); cursor: pointer; transition: color 0.2s ease; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 260px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 4px; }
+#tooltip .t-row { display: grid; grid-template-columns: 1fr auto 38px; gap: 8px; font-variant-numeric: tabular-nums; }
+#tooltip .t-row.on { font-weight: var(--fw-title); }
+#tooltip .t-row.total { border-top: 1px solid var(--rule); margin-top: 3px; padding-top: 3px; }
+#tooltip .t-num { text-align: right; }
+#tooltip .t-pct { text-align: right; color: var(--muted); }
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; cursor: pointer; transition: opacity 0.15s ease; white-space: nowrap; }
+.legend-item.dim { opacity: 0.35; }
+.legend-square { flex-shrink: 0; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+.fam-label { font-weight: var(--fw-emphasis); fill: var(--ink-2); }
+.seg { transition: opacity 0.15s ease; cursor: pointer; }
+.seg.dim { opacity: 0.25; }
+.grid-line { stroke: var(--grid); stroke-dasharray: var(--grid-dash); shape-rendering: crispEdges; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container2, #container3, #container4, #container-switch { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #container-switch .selector-group { display: none !important; }
+html[data-banner="1"] #container-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Bar chart of models on Hugging Face built on each base model family, split into fine-tunes, adapters, quantized models and merges">
+      <div id="title-block">
+        <h1 class="chart-title" id="chart-title"></h1>
+      </div>
+    </div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container-switch" class="container">
+    <div class="selector-group" id="metric-switch" role="group" aria-label="Choose what to count">
+      <button type="button" class="selector-button" data-value="n">Models</button>
+      <button type="button" class="selector-button" data-value="downloads">Downloads</button>
+      <button type="button" class="selector-button" data-value="likes">Likes</button>
+    </div>
+    <div class="selector-group" id="period-switch" role="group" aria-label="Choose the period">
+      <button type="button" class="selector-button" data-value="2026">2026</button>
+      <button type="button" class="selector-button" data-value="all">All time</button>
+    </div>
+    <button type="button" class="play-button" id="playButton"></button>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/datasets/hfmlsoc/hub_weekly_snapshots" target="_blank" rel="noopener">Hugging Face Hub</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+(function () {
+  const HOUSE = {
+    font: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif'
+  };
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+  const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ANIMATE = PARAMS.get("animation") !== "0" && !REDUCED;
+
+  const DATA_URL = "./data/families.csv";
+  const MEASURES = {
+    n_2026: { metric: "n", period: "2026" },
+    n_all: { metric: "n", period: "all" },
+    downloads_2026: { metric: "downloads", period: "2026" },
+    downloads_all: { metric: "downloads", period: "all" },
+    likes_2026: { metric: "likes", period: "2026" },
+    likes: { metric: "likes", period: "all" }
+  };
+  const measureOf = (metric, period) => Object.keys(MEASURES).find(k => MEASURES[k].metric === metric && MEASURES[k].period === period);
+  const REL = ["finetune", "adapter", "quantized", "merge"];
+  const REL_LABEL = { finetune: "Fine-tunes", adapter: "Adapters", quantized: "Quantized", merge: "Merges" };
+  const REL_COLOR = { finetune: "#2756d3", adapter: "#f59e0b", quantized: "#10b981", merge: "#8b5cf6" };
+  const AXIS_TITLE = {
+    n_2026: "Models created in 2026", n_all: "Models, all time",
+    downloads_2026: "Downloads in 2026", downloads_all: "Downloads, all time",
+    likes_2026: "Likes in 2026", likes: "Likes, all time"
+  };
+  const LOGO = {
+    Qwen: "qwen.webp", Gemma: "google.jpeg", Llama: "meta.png", Mistral: "mistral.jpeg", FLUX: "blackforest.jpeg",
+    DeepSeek: "deepseek.png", Phi: "microsoft.jpeg", GLM: "zai.png", "gpt-oss": "openai.jpeg", SmolLM: "huggingface.jpeg",
+    Kimi: "moonshotai.webp"
+  };
+  const PHONE = 600;
+  const ROW_MS = [800, 1200], ROW_DELAY = 200, ROW_GAP = 100, GROW_MS = 7000, GROW_DELAY = 500;
+
+  const state = {
+    measure: MEASURES[PARAMS.get("measure")] ? PARAMS.get("measure") : "n_2026",
+    rel: null
+  };
+  const isDl = () => state.measure.startsWith("downloads");
+  const unit = () => isDl() ? "downloads" : state.measure.startsWith("likes") ? "likes" : "models";
+  const fmt = d3.format(",");
+  const fmtS = d3.format(".3~s");
+  const short = v => fmtS(v).replace("G", "bn");
+  const fmtV = v => isDl() ? short(v) : fmt(Math.round(v));
+  const fmtFull = v => fmt(Math.round(v));
+
+  const vizContainer = document.getElementById("viz");
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+
+  let ROWS = [], FAMS = [];
+  let N = 0, stepTimer = null, growTimer = null, growDelay = null, GV = null, running = false, started = false;
+  let svg, gGrid, gRows, gTitle;
+
+  const measureText = (text, size, weight) => {
+    const ctx = measureText.ctx || (measureText.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.font = `${weight} ${size}px ${HOUSE.font}`;
+    return ctx.measureText(text).width;
+  };
+
+  function rows() {
+    return FAMS.map(f => {
+      const o = { f };
+      let c = 0;
+      REL.forEach(r => {
+        const hit = ROWS.find(d => d.family === f && d.rel === r);
+        const v = hit ? hit[state.measure] : 0;
+        o[r] = [c, c + v, v];
+        c += v;
+      });
+      o.v = c;
+      return o;
+    }).sort((a, b) => a.v - b.v || d3.descending(a.f, b.f));
+  }
+
+  function positionTooltip(cx, cy) {
+    const r = tooltip.getBoundingClientRect();
+    let left = cx + 14, top = cy - 24;
+    if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+    if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+    if (top < 4) top = 4;
+    tooltip.style.left = Math.max(4, Math.min(left, window.innerWidth - 4 - r.width)) + "px";
+    tooltip.style.top = top + "px";
+  }
+  function tooltipHtml(f, rel) {
+    const d = rows().find(x => x.f === f);
+    const pct = v => !d.v ? "" : v > 0 && 100 * v / d.v < 0.5 ? "<1%" : Math.round(100 * v / d.v) + "%";
+    const lines = REL.map(r => `<div class="t-row${r === rel ? " on" : ""}"><span><span class="t-sw" style="background:${REL_COLOR[r]}"></span>${REL_LABEL[r]}</span><span class="t-num">${fmtFull(d[r][2])}</span><span class="t-pct">${pct(d[r][2])}</span></div>`).join("");
+    return `<span class="t-name">${f}</span>${lines}<div class="t-row total"><span>All ${unit()}</span><span class="t-num">${fmtFull(d.v)}</span><span class="t-pct"></span></div>`;
+  }
+  function hideTooltip() { tooltip.style.opacity = 0; }
+  let lastPointerType = "mouse", pinned = null;
+  document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; }, true);
+
+  function setHead() {
+    const all = rows();
+    if (!all.length) return;
+    const lead = all[all.length - 1];
+    const L = lead.f, q = lead.v;
+    const HEAD = {
+      n_2026: "@ had the most new models built on it in 2026",
+      n_all: "@ has the most models built on it of all time",
+      downloads_2026: "Models built on @ had the most downloads in 2026",
+      downloads_all: "Models built on @ have the most downloads of all time",
+      likes_2026: "Models built on @ had the most likes in 2026",
+      likes: "Models built on @ have the most likes of all time"
+    }[state.measure].split("@");
+    const title = document.getElementById("chart-title");
+    const name = document.createElement("span");
+    name.className = "lead";
+    if (LOGO[L]) {
+      const img = document.createElement("img");
+      img.className = "lead-logo";
+      img.src = "./icons/" + LOGO[L];
+      img.alt = "";
+      name.appendChild(img);
+    }
+    name.appendChild(document.createTextNode(L));
+    title.replaceChildren(document.createTextNode(HEAD[0]), name, document.createTextNode(HEAD[1]));
+    vizContainer.setAttribute("aria-label", `Bar chart of ${AXIS_TITLE[state.measure].toLowerCase()} for models on Hugging Face built on each of ${all.length} base model families, split into fine-tunes, adapters, quantized models and merges. ${L} leads with ${fmtV(q)}.`);
+  }
+
+  function buildLegend() {
+    const legend = document.getElementById("legend");
+    legend.innerHTML = "";
+    REL.forEach(r => {
+      const el = document.createElement("div");
+      el.className = "legend-item";
+      el.dataset.rel = r;
+      el.tabIndex = 0;
+      const sq = document.createElement("span");
+      sq.className = "legend-square";
+      sq.style.background = REL_COLOR[r];
+      const label = document.createElement("span");
+      label.textContent = REL_LABEL[r];
+      el.append(sq, label);
+      el.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") { state.rel = r; applyFocus(); } });
+      el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { state.rel = null; applyFocus(); } });
+      el.addEventListener("click", e => { if (lastPointerType !== "mouse") { e.stopPropagation(); state.rel = state.rel === r ? null : r; applyFocus(); } });
+      legend.appendChild(el);
+    });
+  }
+  function applyFocus() {
+    if (gRows) gRows.selectAll(".seg").classed("dim", function () { return state.rel && this.dataset.rel !== state.rel; });
+    document.querySelectorAll(".legend-item").forEach(el => el.classList.toggle("dim", !!state.rel && el.dataset.rel !== state.rel));
+  }
+
+  const nz = v => d3.scaleLinear().domain([0, v || 1]).nice().domain()[1];
+  function geom(all) {
+    const rect = vizContainer.getBoundingClientRect();
+    const W = Math.max(300, rect.width), H = Math.max(200, rect.height);
+    const phone = W < PHONE;
+    const fs = phone ? 11 : 13, tickFs = 11, titleFs = phone ? 11 : 12, logoS = phone ? 14 : 18;
+    const famFs = fs * 1.2;
+    const labelW = d3.max(all, d => measureText(d.f, famFs, 600)) || 40;
+    const valueW = measureText(fmtV(all[all.length - 1].v), fs, 600);
+    const m = { l: Math.ceil(labelW) + logoS + (phone ? 18 : 24), r: Math.ceil(valueW) + 12, t: 6, b: tickFs + titleFs + 22 };
+    const band = list => d3.scaleBand().domain(list.map(d => d.f)).range([m.t, H - m.b]).paddingInner(0.25).paddingOuter(0.15);
+    return { W, H, phone, fs, famFs, tickFs, titleFs, logoS, m, band };
+  }
+
+  function obstacles(all, geo, xMax, n) {
+    const { W, fs, m, band } = geo;
+    const sh = all.slice(0, n).reverse();
+    const yb = band(sh);
+    const x = d3.scaleLinear().domain([0, xMax]).range([m.l, W - m.r]);
+    return sh.map(d => ({
+      l: 0, r: x(d.v) + 6 + measureText(fmtV(d.v), fs, 600) + 6,
+      t: yb(d.f) - 4, b: yb(d.f) + yb.bandwidth() + 4
+    }));
+  }
+  const hits = (box, list) => list.some(o => box.l < o.r && o.l < box.r && box.t < o.b && o.t < box.b);
+
+  let titleFits = false;
+  function placeBlock() {
+    const block = document.getElementById("title-block");
+    const title = document.getElementById("chart-title");
+    const all = rows();
+    if (!block || !all.length) return;
+    const geo = geom(all);
+    const { W, H, m } = geo;
+    const n = all.length;
+    const finalObs = obstacles(all, geo, nz(all[n - 1].v), n);
+    const minX = m.l + 4, maxX = W - 8, minY = m.t, maxY = H - m.b - 6;
+    const plotR = W - m.r, plotB = H - m.b;
+    const qx = ((m.l + plotR) / 2 + plotR) / 2, qy = ((m.t + plotB) / 2 + plotB) / 2;
+    const tryPlace = () => {
+      for (const size of d3.range(Math.round(Math.max(18, Math.min(36, W * 0.03))), 11, -1)) {
+        title.style.fontSize = size + "px";
+        title.style.width = Math.max(80, Math.min(geo.phone ? (maxX - m.l) * 0.62 : (plotR - (m.l + plotR) / 2) - 8, size * 16)) + "px";
+        const bw = block.offsetWidth, bh = block.offsetHeight;
+        const cands = [];
+        for (let cx = minX + bw / 2; cx <= maxX - bw / 2; cx += 8)
+          for (let cy = minY + bh / 2; cy <= maxY - bh / 2; cy += 6)
+            cands.push([cx, cy, (cx - qx) ** 2 + (cy - qy) ** 2]);
+        cands.sort((a, b) => a[2] - b[2]);
+        for (const [cx, cy] of cands) {
+          const box = { l: cx - bw / 2, r: cx + bw / 2, t: cy - bh / 2, b: cy + bh / 2 };
+          if (hits(box, finalObs)) continue;
+          block.style.left = box.l + "px";
+          block.style.top = box.t + "px";
+          return true;
+        }
+      }
+      return false;
+    };
+    titleFits = tryPlace();
+    block.classList.toggle("placed", titleFits);
+  }
+  let titleShown = false;
+  function showTitle(fade) {
+    const el = document.getElementById("chart-title");
+    el.classList.toggle("instant", !fade);
+    titleShown = true;
+    el.classList.toggle("on", titleFits);
+  }
+  function hideTitle() {
+    const el = document.getElementById("chart-title");
+    el.classList.add("instant");
+    el.classList.remove("on");
+    titleShown = false;
+  }
+
+  function draw(dur, anim, live) {
+    const all = rows();
+    if (!all.length) return;
+    const { W, H, phone, fs, famFs, tickFs, titleFs, logoS, m, band } = geom(all);
+    const grow = GV != null && N > 0 ? all[N - 1] : null;
+    const growV0 = grow ? grow.v : 0;
+    const doneMax = (all[(grow ? N - 2 : N - 1)] || { v: 0 }).v;
+    const floor = nz(all[0].v);
+    if (grow) {
+      REL.forEach(r => { const [a, b] = grow[r]; const e = Math.min(b, Math.max(a, GV)); grow[r] = [a, e, e - a]; });
+      grow.v = GV;
+    }
+    const sh = all.slice(0, N).reverse();
+    const yb = band(sh);
+    const bh = Math.max(2, Math.min(phone ? 26 : 34, yb.bandwidth()));
+    const yc = f => yb(f) + yb.bandwidth() / 2;
+    svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+    const xMax = Math.max(floor, doneMax > 0 ? nz(doneMax) : 0, grow && growV0 > 0 ? GV * nz(growV0) / growV0 : 0);
+    const x = d3.scaleLinear().domain([0, xMax || 1]).range([m.l, W - m.r]);
+    const ease = d3.easeCubicOut;
+
+    gTitle.attr("x", (m.l + W - m.r) / 2).attr("y", H - 4).attr("font-size", titleFs).text(AXIS_TITLE[state.measure]);
+    gGrid.attr("transform", `translate(0,${H - m.b})`);
+    const tk = gGrid.selectAll("g.tick:not(.leaving)").data(x.ticks(phone ? 3 : 6), d => d);
+    tk.exit().classed("leaving", true).transition("f").duration(500).attr("opacity", 0).remove();
+    const en = tk.enter().append("g").attr("class", "tick").attr("opacity", 0).attr("transform", d => `translate(${x(d)},0)`);
+    en.append("line").attr("class", "grid-line");
+    en.append("text").attr("y", 8).attr("dy", ".71em").attr("text-anchor", "middle");
+    en.transition("f").duration(500).attr("opacity", 1);
+    gGrid.selectAll("g.tick line").attr("y1", 0).attr("y2", -(H - m.b - m.t));
+    gGrid.selectAll("g.tick text").attr("font-size", tickFs).text(d => d === 0 ? "0" : short(d));
+    const D = live ? 0 : anim ? 450 : dur;
+    (D ? gGrid.selectAll("g.tick").transition("p").duration(D).ease(d3.easeCubicInOut) : gGrid.selectAll("g.tick").interrupt("p"))
+      .attr("transform", d => `translate(${x(d)},0)`);
+
+    const segX = (a, v) => v > 0 ? x(a) + 0.5 : x(a);
+    const segW = (a, b, v) => v > 0 ? Math.max(0, x(b) - x(a) - 1) : 0;
+    gRows.selectAll("g.row").data(sh, d => d.f).join(
+      enter => {
+        const g = enter.append("g").attr("class", "row").attr("opacity", 0).attr("transform", d => `translate(0,${yc(d.f)})`);
+        g.append("text").attr("class", "fam-label").attr("dy", ".35em").attr("text-anchor", "end");
+        g.filter(d => LOGO[d.f]).append("image").attr("class", "fam-logo").attr("href", d => "./icons/" + LOGO[d.f]).attr("preserveAspectRatio", "xMidYMid slice");
+        REL.forEach(r => g.append("rect").attr("class", "seg").attr("data-rel", r).attr("fill", REL_COLOR[r]).attr("x", m.l).attr("width", 0).attr("y", -bh / 2).attr("height", bh)
+          .on("pointerenter pointermove", function (e) {
+            if (e.pointerType !== "mouse" || pinned) return;
+            tooltip.innerHTML = tooltipHtml(d3.select(this.parentNode).datum().f, r);
+            tooltip.style.opacity = 1;
+            positionTooltip(e.clientX, e.clientY);
+          })
+          .on("pointerleave", e => { if (e.pointerType === "mouse" && !pinned) hideTooltip(); })
+          .on("click", function (e) {
+            if (lastPointerType === "mouse") return;
+            e.stopPropagation();
+            const key = d3.select(this.parentNode).datum().f + "|" + r;
+            if (pinned === key) { pinned = null; hideTooltip(); return; }
+            pinned = key;
+            tooltip.innerHTML = tooltipHtml(d3.select(this.parentNode).datum().f, r);
+            tooltip.style.opacity = 1;
+            positionTooltip(e.clientX, e.clientY);
+          }));
+        g.append("text").attr("class", "bar-label").attr("dy", ".35em").attr("x", m.l).attr("opacity", 0);
+        return g;
+      },
+      update => update,
+      exit => exit.remove()
+    ).each(function (d) {
+      const g = d3.select(this);
+      const t = live ? 0 : anim ? 450 : dur;
+      const T = sel => live || !t ? sel.interrupt() : sel.transition().duration(t).ease(ease);
+      g.select(".fam-label").attr("x", m.l - 8 - logoS - 6).attr("font-size", famFs).text(d.f);
+      g.select(".fam-logo").attr("x", m.l - 8 - logoS).attr("y", -logoS / 2).attr("width", logoS).attr("height", logoS);
+      if (!live || !d3.active(this)) (live || !t ? g.interrupt() : g.transition().duration(Math.min(t, 450))).attr("opacity", 1).attr("transform", `translate(0,${yc(d.f)})`);
+      REL.forEach(r => {
+        const [a, b, v] = d[r];
+        T(g.select(`.seg[data-rel="${r}"]`)).attr("y", -bh / 2).attr("height", bh).attr("x", segX(a, v)).attr("width", segW(a, b, v));
+      });
+      const vl = g.select(".bar-label").attr("font-size", fs).text(fmtV(d.v));
+      T(vl).attr("x", x(d.v) + 6);
+      if (live || !t || d.v <= 0) vl.interrupt("o").attr("opacity", d.v > 0 ? 1 : 0);
+      else if (+vl.attr("opacity") === 0) vl.transition("o").delay(t).duration(350).attr("opacity", 1);
+    });
+    applyFocus();
+  }
+
+  function stopAll() {
+    clearTimeout(stepTimer); stepTimer = null;
+    clearTimeout(growDelay); growDelay = null;
+    if (growTimer) { growTimer.stop(); growTimer = null; }
+    clearTimeout(titleTimer); titleTimer = null;
+    GV = null;
+    running = false;
+    setPlay();
+  }
+  let titleTimer = null;
+  function finish(dur, instant) {
+    stopAll();
+    N = FAMS.length;
+    draw(dur || 0, false, false);
+    if (instant) { showTitle(false); return; }
+    if (dur) hideTitle();
+    titleTimer = setTimeout(() => showTitle(true), dur || 0);
+  }
+  function clock(V, g, D) {
+    const n = 400;
+    const w = v => 1 + (g > 0 ? 7 * Math.exp(-(((v - g) / (0.05 * V)) ** 2)) : 0) + 6 * Math.exp(-(((v - V) / (0.1 * V)) ** 2));
+    const vs = d3.range(n + 1).map(i => V * i / n), ts = [0];
+    for (let i = 1; i <= n; i++) ts.push(ts[i - 1] + (w(vs[i]) + w(vs[i - 1])) / 2);
+    return d3.scaleLinear().domain(ts.map(t => t / ts[n] * D)).range(vs).clamp(true);
+  }
+  function growRow(i) {
+    const all = rows(), n = all.length;
+    N = i + 1;
+    const V = all[i].v, g = i > 0 ? all[i - 1].v : 0;
+    const last = i === n - 1;
+    const next = () => { if (last) finish(0); else stepTimer = setTimeout(() => growRow(i + 1), ROW_GAP); };
+    if (!(V > 0)) { GV = null; draw(0, true, false); next(); return; }
+    const D = last ? GROW_MS : ROW_MS[0] + (ROW_MS[1] - ROW_MS[0]) * (n > 2 ? i / (n - 2) : 0);
+    const inv = clock(V, g, D);
+    GV = 0;
+    draw(0, true, false);
+    growDelay = setTimeout(() => {
+      growTimer = d3.timer(el => {
+        GV = inv(el);
+        draw(0, false, true);
+        if (el >= D) {
+          growTimer.stop(); growTimer = null;
+          GV = null;
+          draw(0, false, true);
+          next();
+        }
+      });
+    }, last ? GROW_DELAY : ROW_DELAY);
+  }
+  function animate() {
+    stopAll();
+    running = true;
+    setPlay();
+    N = 0;
+    pinned = null;
+    hideTooltip();
+    hideTitle();
+    gRows.selectAll("g.row").interrupt().remove();
+    growRow(0);
+  }
+
+  function setPlay() {
+    const b = document.getElementById("playButton");
+    b.innerHTML = running
+      ? '<svg viewBox="0 0 10 10"><path d="M0 0L5 5L0 10Z M5 0L10 5L5 10Z"/></svg>Skip'
+      : '<svg viewBox="0 0 10 10"><path d="M1 0L10 5L1 10Z"/></svg>Play';
+  }
+
+  function positionPill(group) {
+    const pill = group._pill, btn = group.querySelector(".selector-button.active");
+    if (!pill || !btn) return;
+    pill.style.width = btn.offsetWidth + "px";
+    pill.style.height = btn.offsetHeight + "px";
+    pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+  }
+  const switches = [];
+  function syncSwitches() {
+    switches.forEach(({ group, key }) => {
+      group.querySelectorAll(".selector-button").forEach(b => {
+        const on = b.dataset.value === MEASURES[state.measure][key];
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+      positionPill(group);
+    });
+  }
+  function initSwitch(id, key) {
+    const group = document.getElementById(id);
+    const pill = document.createElement("span");
+    pill.className = "selector-pill";
+    pill.style.transition = "none";
+    group.insertBefore(pill, group.firstChild);
+    group._pill = pill;
+    switches.push({ group, key });
+    group.querySelectorAll(".selector-button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const cur = MEASURES[state.measure];
+        const next = measureOf(key === "metric" ? btn.dataset.value : cur.metric, key === "period" ? btn.dataset.value : cur.period);
+        if (next === state.measure) return;
+        state.measure = next;
+        syncSwitches();
+        pinned = null;
+        hideTooltip();
+        setHead();
+        started = true;
+        finish(REDUCED ? 0 : 800);
+        placeBlock();
+      });
+    });
+    requestAnimationFrame(() => { pill.style.transition = ""; });
+  }
+
+  let frame = null;
+  function onResize() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      switches.forEach(s => { s.group._pill.style.transition = "none"; positionPill(s.group); requestAnimationFrame(() => { s.group._pill.style.transition = ""; }); });
+      if (!growTimer) draw(0, false, false);
+      placeBlock();
+      if (titleShown) document.getElementById("chart-title").classList.toggle("on", titleFits);
+    });
+  }
+
+  d3.csv(DATA_URL).then(raw => {
+    const num = v => { const n = +String(v == null ? "" : v).replace(/,/g, ""); return Number.isFinite(n) && n > 0 ? n : 0; };
+    ROWS = raw.map(d => {
+      const o = { family: String(d.family || "").trim(), rel: String(d.rel || "").trim().toLowerCase() };
+      Object.keys(MEASURES).forEach(k => { o[k] = num(d[k]); });
+      return o;
+    }).filter(d => d.family && REL.includes(d.rel));
+    FAMS = Array.from(new Set(ROWS.map(d => d.family)));
+    if (!FAMS.length) throw new Error("no rows in " + DATA_URL);
+    svg = d3.select(vizContainer).append("svg");
+    gGrid = svg.append("g").attr("class", "axis");
+    gTitle = svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle");
+    gRows = svg.append("g");
+    svg.on("click", () => { if (pinned) { pinned = null; hideTooltip(); } if (lastPointerType !== "mouse" && state.rel) { state.rel = null; applyFocus(); } });
+    buildLegend();
+    initSwitch("metric-switch", "metric");
+    initSwitch("period-switch", "period");
+    syncSwitches();
+    setHead();
+    setPlay();
+    placeBlock();
+    document.getElementById("playButton").addEventListener("click", () => { if (running) { started = true; finish(0); } else { started = true; animate(); } });
+    if (!ANIMATE) { finish(0, true); }
+    else {
+      N = 0;
+      setPlay();
+      draw(0, false, false);
+      new IntersectionObserver((es, o) => {
+        if (es[0].isIntersecting && !started) { started = true; animate(); o.disconnect(); }
+      }, { threshold: 0.3 }).observe(vizContainer);
+    }
+    window.addEventListener("resize", onResize);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(onResize).observe(vizContainer);
+  }).catch(err => {
+    vizContainer.innerHTML = `<div class="error-message">The chart could not be drawn: ${err.message}</div>`;
+  });
+})();
+</script>
+</body>
+</html>

@@ -247,3 +247,15 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
 - Changes on Franri's review 2026-12-10: caption above the chart removed, footnote removed, "Outside the top 30" label and rule removed, Top 10 view added. Tooltip fix: a mouse click no longer pins it, and any mouse move off a line clears it, because moving the hovered line to the front drops Chrome's pointerleave.
 - Hover a line, dot or label to light up that task and show its rank and count for each year. On a phone, tap to pin it and tap the background to clear. Hover or tap a legend group to light up the group.
 - Under 600 px wide the left labels drop to rank numbers, and the legend uses NLP and RL.
+
+## Day 14: Models built on each base-model family
+
+- Opens 15 Dec, a day late. The first Day 14 chart, the papers sunburst in `14-hf-papers/`, was never finished.
+
+- Source: Malte's chart "One family at a time", `index.html`, received 2026-12-14. Rebuilt in the house style of Days 12 and 13. His idea, measures and animation are kept.
+- Snapshot: `hfmlsoc/hub_weekly_snapshots`, models table, 2026-12-02. It holds repos created up to 2026-12-05 13:13 UTC. 2026 values are per-model deltas against the 2025-12-31 snapshot, which runs to 2026-01-03.
+- Embed: `14-hf-base-models/viz.html`.
+- Params: `controls=0` hides the switch. `banner=1` hides the switch and the footer. `animation=0` draws the final state. `measure=` opens on one of `n_2026`, `n_all`, `downloads_2026`, `downloads_all`, `likes_2026`, `likes`.
+- Method: walk each model's `baseModels` up to its root. The family is the root's org. Gemma is `google/*gemma*`, Phi is `microsoft/*phi*`, gpt-oss is `openai/gpt-oss*`, GLM is `zai-org` plus `THUDM`, FLUX is `black-forest-labs`, Kimi is `moonshotai`, SmolLM is `HuggingFaceTB`. A merge with k parents gives 1/k to each, carried down to its descendants. `rel` is the model's own relation. Negative 2026 deltas count as 0.
+- Data: `data/families.csv`, 44 rows, family by relation. Built by `~/Desktop/Workbench/hf-base-models-2026/scripts/build.py`. Malte's numbers reproduce on 34 of 40 bars. Ours fix repos renamed in 2026, which his name match gave 0 growth. SmolLM is added as an 11th family. About 71% of its 2026 count is robot policies built on `lerobot/smolvla_base`.
+- Edits against his file: Arial and his colours replaced by `../shared/theme.css` and the AIW palette. Embedded d3 and HF logo removed. Org badges per family in `icons/`, from Day 01 plus Moonshot AI's HF avatar. The footnote and subtitle are removed. The headline is data-driven, in the house sans font, left-aligned, with the leader's logo and name in `#2756d3`. It fades into the bottom-right quarter of the plot when the animation ends. Every row grows the way his Qwen bar did, colour by colour, while the x axis starts at the smallest row and widens live. The six-button switch is split into Models / Downloads / Likes and 2026 / All time, with Day 09's Play / Skip button at the end of that row. Family names are 1.2 times the value labels.
