@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The most-liked Hugging Face Spaces created in 2026</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+#container3 { grid-row: 3; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 3; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 260px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 2px; }
+#tooltip .t-meta { display: block; color: var(--muted); }
+/* App tooltip, laid out from Franri's mock-up of 2026-12-15 */
+#tooltip.app { max-width: 340px; min-width: 260px; padding: 10px 14px 12px; }
+#tooltip .t-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+#tooltip .t-head .t-name { margin: 0; }
+#tooltip .t-by { display: inline-flex; align-items: center; gap: 4px; color: #9929bd; font-size: 12px; white-space: nowrap; }
+#tooltip .t-cat { display: flex; align-items: center; margin-top: 4px; font-size: 12px; }
+#tooltip .t-what { display: block; margin: 10px 0 10px; font-size: 15px; line-height: 1.35; font-weight: 600; color: var(--ink); }
+#tooltip .t-line { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-top: 5px; }
+#tooltip .t-line svg { flex-shrink: 0; }
+#tooltip .t-go { color: var(--accent); font-size: 11px; }
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; cursor: pointer; transition: opacity 0.15s ease; white-space: nowrap; }
+.legend-item.dim { opacity: 0.35; }
+.legend-square { flex-shrink: 0; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+.chart-head { font-weight: var(--fw-title); fill: var(--ink); }
+.strip-head { font-weight: var(--fw-emphasis); fill: var(--ink-2); }
+.app-name { font-weight: var(--fw-emphasis); fill: var(--ink); }
+a:hover .app-name, a:focus .app-name { fill: var(--accent); text-decoration: underline; }
+.app-author { fill: var(--muted); }
+.rank { fill: var(--faint); font-variant-numeric: tabular-nums; }
+.val { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.row, .seg { transition: opacity 0.15s ease; }
+.row.dim, .seg.dim { opacity: 0.25; }
+.bar, .seg rect { cursor: pointer; }
+.seg-label { fill: #fff; font-weight: var(--fw-emphasis); pointer-events: none; font-variant-numeric: tabular-nums; }
+.grid-line { stroke: var(--grid); stroke-dasharray: var(--grid-dash); shape-rendering: crispEdges; }
+.axis-title { fill: var(--muted); }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container2, #container3, #container4 { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Bar chart of the 15 most-liked Hugging Face Spaces created in 2026, coloured by kind of app, with a strip showing the kinds of app in the top 50"></div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/spaces" target="_blank" rel="noopener">Hugging Face Hub</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+(function () {
+  const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif';
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+  const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ANIMATE = PARAMS.get("animation") !== "0" && !REDUCED;
+
+  const COLOR = {
+    "Images": "#2756d3",
+    "Video": "#8b5cf6",
+    "Voice and music": "#f59e0b",
+    "3D and robots": "#10b981",
+    "Guides and leaderboards": "#e05a47",
+    "Chat and text": "#0ea5e9",
+    "Other": "#9ca3af"
+  };
+  const PHONE = 600;
+  const fmt = d3.format(",");
+  const vizEl = document.getElementById("viz");
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+
+  let DATA = null, focus = null, drawn = false;
+
+  const measure = (text, size, weight) => {
+    const ctx = measure.ctx || (measure.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    return ctx.measureText(text).width;
+  };
+  const fit = (text, size, weight, maxW) => {
+    if (measure(text, size, weight) <= maxW) return text;
+    let t = text;
+    while (t.length > 3 && measure(t + "…", size, weight) > maxW) t = t.slice(0, -1);
+    return t.trimEnd() + "…";
+  };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function positionTooltip(cx, cy) {
+    const r = tooltip.getBoundingClientRect();
+    let left = cx + 14, top = cy - 24;
+    if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+    if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+    tooltip.style.left = Math.max(4, left) + "px";
+    tooltip.style.top = Math.max(4, top) + "px";
+  }
+  function showTip(html, e, cls) {
+    tooltip.className = cls || "";
+    tooltip.innerHTML = html;
+    tooltip.style.opacity = 1;
+    positionTooltip(e.clientX, e.clientY);
+  }
+  function hideTip() { tooltip.style.opacity = 0; }
+  const ICON_PERSON = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="4.6" r="3.1" fill="#9929bd"/><path d="M1.8 15.2c0-3.6 2.8-6.1 6.2-6.1s6.2 2.5 6.2 6.1z" fill="#9929bd"/></svg>';
+  const ICON_ORG = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 15V3.2c0-.5.3-.8.8-.9l6-1.2c.6-.1 1.2.3 1.2 1V6h3.2c.5 0 .8.4.8.8V15z" fill="#9929bd"/><g fill="#fff"><rect x="4" y="4.5" width="1.6" height="1.6"/><rect x="6.8" y="4.5" width="1.6" height="1.6"/><rect x="4" y="7.6" width="1.6" height="1.6"/><rect x="6.8" y="7.6" width="1.6" height="1.6"/><rect x="11" y="8.4" width="1.4" height="1.4"/><rect x="11" y="11" width="1.4" height="1.4"/><rect x="5.2" y="11.4" width="2" height="3.6"/></g></svg>';
+  const ICON_HEART = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14.2s-5.9-3.6-5.9-7.9A3.3 3.3 0 0 1 8 4.4a3.3 3.3 0 0 1 5.9 1.9c0 4.3-5.9 7.9-5.9 7.9z" fill="#e05a47"/></svg>';
+  const ICON_OPEN = '<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="#2756d3" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4"/><path d="M13.5 2.5 7.5 8.5"/><path d="M12 9.5v3.2a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8V4.8a.8.8 0 0 1 .8-.8h3.2"/></svg>';
+  const appTip = d => `<div class="t-head"><span class="t-name">${d.rank}. ${esc(d.name)}</span><span class="t-by">${d.org ? ICON_ORG : ICON_PERSON}${esc(d.author)}</span></div>`
+    + `<div class="t-cat"><span class="t-sw" style="background:${COLOR[d.category]}"></span>${esc(d.category)}</div>`
+    + `<span class="t-what">${esc(d.what)}</span>`
+    + `<div class="t-line">${ICON_HEART}<span><b>${fmt(d.likes)}</b> likes</span></div>`
+    + `<div class="t-line">${ICON_OPEN}<span class="t-go">Click to open the Space</span></div>`;
+  const segTip = d => `<span class="t-name"><span class="t-sw" style="background:${COLOR[d.category]}"></span>${esc(d.category)}</span><b>${d.apps}</b> of the 50 most-liked Spaces created in 2026`;
+
+  function setFocus(cat) {
+    focus = focus === cat ? null : cat;
+    d3.selectAll(".row").classed("dim", d => focus && d.category !== focus);
+    d3.selectAll(".seg").classed("dim", d => focus && d.category !== focus);
+    d3.selectAll(".legend-item").classed("dim", function () { return focus && this.dataset.cat !== focus; });
+  }
+
+  function legend() {
+    const box = document.getElementById("legend");
+    box.innerHTML = "";
+    DATA.categories.forEach(c => {
+      const it = document.createElement("div");
+      it.className = "legend-item";
+      it.dataset.cat = c;
+      it.tabIndex = 0;
+      it.setAttribute("role", "button");
+      it.innerHTML = `<span class="legend-square" style="background:${COLOR[c]}"></span>${c}`;
+      it.addEventListener("click", () => setFocus(c));
+      it.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFocus(c); } });
+      box.appendChild(it);
+    });
+  }
+
+  function draw() {
+    const W = vizEl.clientWidth, H = vizEl.clientHeight;
+    if (!W || !H) return;
+    const phone = W < PHONE;
+    const top = DATA.top, split = DATA.split50;
+    const fs = phone ? 12 : 13, sfs = phone ? 10.5 : 11.5;
+    const padX = phone ? 10 : 20;
+    const headH = 4;
+    // Phone: the pie gets its own space under the bars. Desktop: it sits in the bottom-right corner, beside the short bars.
+    const pieR = phone ? Math.min(70, W * 0.2) : 0;
+    const stripH = phone ? 2 * pieR + 34 : 0;
+    const n = top.length;
+    const bodyH = Math.max(120, H - headH - stripH - 8);
+    const band = bodyH / n;
+    const logoS = Math.min(phone ? 16 : 22, band * 0.7);
+    const max = d3.max(top, d => d.likes);
+    const valW = measure(fmt(max), fs, 400) + 8;
+    const rankW = measure("15", fs, 400) + 6;
+
+    // Desktop: name and author left of the bar. Phone: name and author above a thin bar.
+    let labelW, x0, x1, barH;
+    if (phone) {
+      x0 = padX + rankW;
+      x1 = W - padX - valW;
+      barH = Math.max(5, Math.min(10, band * 0.28));
+    } else {
+      const nameW = d3.max(top, d => measure(d.name, fs, 600));
+      const authW = d3.max(top, d => measure(d.author, sfs, 400));
+      labelW = Math.min(Math.max(nameW, authW) + logoS + 10, W * 0.36);
+      x0 = padX + rankW + labelW + 10;
+      x1 = W - padX - valW;
+      barH = Math.max(8, Math.min(24, band * 0.62));
+    }
+    const x = d3.scaleLinear().domain([0, max]).range([x0, x1]);
+
+    d3.select(vizEl).selectAll("svg").remove();
+    const svg = d3.select(vizEl).append("svg").attr("width", W).attr("height", H);
+
+    const gRows = svg.append("g").attr("transform", `translate(0,${headH})`);
+    const rows = gRows.selectAll("g.row").data(top).join("g").attr("class", "row")
+      .attr("transform", (d, i) => `translate(0,${i * band})`);
+
+    const href = d => "https://huggingface.co/spaces/" + d.id;
+    if (phone) {
+      const ly = band - barH - 4;
+      rows.append("text").attr("class", "rank").attr("x", padX).attr("y", band - 3).attr("font-size", sfs).text(d => d.rank);
+      const pl = Math.min(14, fs + 2);
+      const off = d => d.avatar ? pl + 4 : 0;
+      rows.filter(d => d.avatar).append("image").attr("href", d => "./icons/" + d.avatar)
+        .attr("x", x0).attr("y", ly - 2 - pl + 2).attr("width", pl).attr("height", pl)
+        .attr("preserveAspectRatio", "xMidYMid slice");
+      const a = rows.append("a").attr("href", href).attr("target", "_blank").attr("rel", "noopener");
+      a.append("text").attr("x", d => x0 + off(d)).attr("y", ly - 2).attr("font-size", fs)
+        .each(function (d) {
+          const t = d3.select(this);
+          const authorTxt = "  " + d.author;
+          const room = W - padX - x0 - off(d);
+          const nm = fit(d.name, fs, 600, room * 0.62);
+          t.append("tspan").attr("class", "app-name").text(nm);
+          const rest = room - measure(nm, fs, 600);
+          t.append("tspan").attr("class", "app-author").attr("font-size", sfs).text(fit(authorTxt, sfs, 400, rest));
+        });
+      rows.append("rect").attr("class", "bar").attr("x", x0).attr("y", band - barH - 2).attr("height", barH)
+        .attr("fill", d => COLOR[d.category]).attr("width", d => ANIMATE && !drawn ? 0 : x(d.likes) - x0);
+      rows.append("text").attr("class", "val").attr("y", band - 2 - barH / 2).attr("dy", "0.35em").attr("font-size", sfs)
+        .attr("x", d => x(d.likes) + 5).text(d => fmt(d.likes));
+    } else {
+      const cy = band / 2;
+      rows.append("text").attr("class", "rank").attr("x", padX + rankW - 6).attr("text-anchor", "end").attr("y", cy).attr("dy", "0.35em").attr("font-size", fs).text(d => d.rank);
+      const a = rows.append("a").attr("href", href).attr("target", "_blank").attr("rel", "noopener");
+      const lx = x0 - 10;
+      const two = band >= fs + sfs + 4;
+      a.append("text").attr("class", "app-name").attr("text-anchor", "end").attr("x", lx - logoS - 6)
+        .attr("y", two ? cy - 1 : cy).attr("dy", two ? "0" : "0.35em").attr("font-size", fs)
+        .text(d => fit(d.name, fs, 600, labelW - logoS - 6));
+      if (two) {
+        rows.append("text").attr("class", "app-author").attr("text-anchor", "end").attr("x", lx - logoS - 6)
+          .attr("y", cy + sfs).attr("font-size", sfs).text(d => fit(d.author, sfs, 400, labelW - logoS - 6));
+      }
+      rows.filter(d => d.avatar).append("image").attr("href", d => "./icons/" + d.avatar)
+        .attr("x", lx - logoS).attr("y", cy - logoS / 2).attr("width", logoS).attr("height", logoS)
+        .attr("preserveAspectRatio", "xMidYMid slice");
+      rows.append("rect").attr("class", "bar").attr("x", x0).attr("y", cy - barH / 2).attr("height", barH)
+        .attr("fill", d => COLOR[d.category]).attr("width", d => ANIMATE && !drawn ? 0 : x(d.likes) - x0);
+      rows.append("text").attr("class", "val").attr("y", cy).attr("dy", "0.35em").attr("font-size", fs)
+        .attr("x", d => x(d.likes) + 6).text(d => fmt(d.likes));
+    }
+    rows.select(".bar")
+      .on("mousemove", (e, d) => showTip(appTip(d), e, "app"))
+      .on("mouseleave", hideTip)
+      .on("click", (e, d) => { window.open(href(d), "_blank", "noopener"); });
+
+    if (ANIMATE && !drawn) {
+      rows.select(".bar").transition().delay((d, i) => 150 + i * 60).duration(700).ease(d3.easeCubicOut)
+        .attr("width", d => x(d.likes) - x0);
+      rows.select(".val").attr("opacity", 0).transition().delay((d, i) => 600 + i * 60).duration(300).attr("opacity", 1);
+    }
+
+    // Pie: kinds of app among the top 50
+    const total = d3.sum(split, d => d.apps);
+    const headTxt = `What the top ${total} do`;
+    let r, pcx, pcy;
+    if (phone) {
+      r = pieR;
+      pcx = W / 2;
+      pcy = headH + bodyH + 8 + sfs + 10 + r;
+    } else {
+      // Room right of the longest bar among rows 7 to 15 and below row 6
+      const rowFrom = 6;
+      const freeX = d3.max(top.slice(rowFrom), d => x(d.likes)) + valW + 24;
+      const freeTop = headH + rowFrom * band + fs + 16;
+      const freeBottom = headH + bodyH;
+      r = Math.max(40, Math.min((W - padX - freeX) / 2, (freeBottom - freeTop) / 2, 150));
+      // Moved 15% of the chart width left and 15% of its height up, Franri's call 2026-12-15
+      pcx = W - padX - r - 0.15 * W;
+      pcy = freeBottom - r - 0.15 * H;
+    }
+    const g = svg.append("g");
+    g.append("text").attr("class", "strip-head").attr("x", pcx).attr("y", pcy - r - 10)
+      .attr("text-anchor", "middle").attr("font-size", phone ? sfs + 1 : fs + 1).text(headTxt);
+    const pie = d3.pie().sort(null).value(d => d.apps)(split.filter(d => d.apps > 0));
+    const arc = d3.arc().innerRadius(0).outerRadius(r);
+    const labelArc = d3.arc().innerRadius(r * 0.62).outerRadius(r * 0.62);
+    const sg = g.selectAll("g.seg").data(pie).join("g").attr("class", "seg")
+      .attr("transform", `translate(${pcx},${pcy})`);
+    sg.append("path").attr("d", arc).attr("fill", d => COLOR[d.data.category])
+      .attr("stroke", "#fff").attr("stroke-width", 1.5).style("cursor", "pointer")
+      .on("mousemove", (e, d) => showTip(segTip(d.data), e)).on("mouseleave", hideTip)
+      .on("click", (e, d) => setFocus(d.data.category));
+    sg.append("text").attr("class", "seg-label").attr("text-anchor", "middle").attr("dy", "0.35em")
+      .attr("transform", d => `translate(${labelArc.centroid(d)})`)
+      .attr("font-size", phone ? 11 : 13)
+      .text(d => (d.endAngle - d.startAngle) * r * 0.62 > (phone ? 14 : 18) ? d.data.apps : "");
+    // The group keeps the plain row so setFocus can read d.category
+    sg.datum(d => d.data);
+
+    drawn = true;
+    if (focus) { const f = focus; focus = null; setFocus(f); }
+  }
+
+  document.addEventListener("pointerdown", e => {
+    if (!e.target.closest(".bar, .seg rect")) hideTip();
+  }, true);
+
+  d3.json("./data/data.json").then(d => {
+    DATA = d;
+    legend();
+    draw();
+    let t;
+    new ResizeObserver(() => { clearTimeout(t); t = setTimeout(draw, 120); }).observe(vizEl);
+  }).catch(err => {
+    vizEl.innerHTML = '<div class="error-message">Could not load the data.</div>';
+    console.error(err);
+  });
+})();
+</script>
+</body>
+</html>
