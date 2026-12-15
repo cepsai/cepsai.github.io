@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Growth in new model repos per language on Hugging Face, 2025 to 2026</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+    --fs-control: clamp(9px, 1.4vw, 13px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend, clamp(0.625rem, 1.4vw, 1rem)); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; white-space: nowrap; cursor: default; }
+#container3 { grid-row: 3; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 3; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.selector-group { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px); padding: clamp(2px, 0.4vw, 4px); max-width: 100%; flex-shrink: 1; min-width: 0; }
+.selector-pill { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.selector-button { position: relative; z-index: 1; border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px); font-size: var(--fs-control); cursor: pointer; transition: color 0.2s ease; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+#tooltip { position: fixed; pointer-events: none; line-height: 1.45; opacity: 0; transition: opacity 0.15s ease; min-width: 170px; max-width: 270px; z-index: 1100; }
+#tooltip .t-name { display: flex; align-items: center; gap: 7px; }
+#tooltip .t-flag { width: 16px; height: 12px; object-fit: fill; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
+#tooltip .t-count { display: block; line-height: 1.2; margin-top: 3px; font-variant-numeric: tabular-nums; }
+#tooltip .t-meta { display: block; }
+#tooltip .t-rule { border: 0; border-top: var(--tip-border); margin: 6px 0; }
+#tooltip .t-row { display: flex; justify-content: space-between; gap: 14px; }
+#tooltip .t-v { font-variant-numeric: tabular-nums; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+.chart-head { font-weight: var(--fw-title); fill: var(--ink); }
+.lang-name { font-weight: var(--fw-emphasis); fill: var(--ink); }
+.val { fill: var(--ink-2); font-weight: var(--fw-emphasis); font-variant-numeric: tabular-nums; }
+.row { cursor: pointer; }
+.row .hit { fill: transparent; }
+.row:hover .hit, .row.on .hit { fill: rgba(15, 23, 42, 0.05); }
+.legend-square { width: var(--swatch-size, 10px); height: var(--swatch-size, 10px); }
+.flag-frame { fill: none; stroke: rgba(0,0,0,0.15); stroke-width: 0.5; }
+.grid-line { stroke: var(--grid); stroke-dasharray: var(--grid-dash); shape-rendering: crispEdges; }
+.zero-line { stroke: var(--rule, #999); shape-rendering: crispEdges; }
+.tick { fill: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container2, #container3, #container4 { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #year-switch { display: none !important; }
+html[data-banner="1"] #year-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+#year-switch { position: absolute; z-index: 5; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Bar chart of the growth in new Hugging Face model repos for 21 languages, 2026 against 2025, coloured by language group. Counts repos created from January to early December each year"></div>
+    <div class="selector-group" id="year-switch" role="group" aria-label="Choose the year">
+      <button type="button" class="selector-button active" data-year="2026" aria-pressed="true">2026</button>
+      <button type="button" class="selector-button" data-year="2025" aria-pressed="false">2025</button>
+    </div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend">
+    </div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/datasets/hfmlsoc/hub_weekly_snapshots" target="_blank" rel="noopener">Hugging Face Hub</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+(function () {
+  const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif';
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+  const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ANIMATE = PARAMS.get("animation") !== "0" && !REDUCED;
+  const SWITCH_MS = 750;
+
+  const PHONE = 600;
+  const fmt = d3.format(",");
+  const pct = v => {
+    const r = Math.round(v);
+    return r < 0 ? `−${-r}%` : `+${r}%`;
+  };
+  const vizEl = document.getElementById("viz");
+  const switchEl = document.getElementById("year-switch");
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+
+  const YEARS = {
+    2026: { g: d => d.growth_2026, n0: d => d.new_2025, n1: d => d.new_2026 },
+    2025: { g: d => d.growth_2025, n0: d => d.new_2024, n1: d => d.new_2025 },
+  };
+  let YEAR = PARAMS.get("year") === "2025" ? 2025 : 2026;
+  const G = d => YEARS[YEAR].g(d);
+
+  // Language groups and colours, as in last year's chart.
+  const GROUPS = {
+    asia: { label: "Asian", color: "#e6a445" },
+    middle: { label: "Middle Eastern", color: "#5bb26e" },
+    slavic: { label: "Slavic", color: "#9b65b5" },
+    germanic: { label: "Germanic", color: "#5b9bd5" },
+    romance: { label: "Romance", color: "#d95f4e" },
+  };
+  const GROUP_OF = {
+    zh: "asia", ja: "asia", ko: "asia", vi: "asia", th: "asia", id: "asia", hi: "asia", ne: "asia",
+    ar: "middle", tr: "middle", fa: "middle",
+    ru: "slavic", pl: "slavic", uk: "slavic",
+    en: "germanic", de: "germanic", nl: "germanic", sv: "germanic",
+    fr: "romance", es: "romance", pt: "romance", it: "romance", ro: "romance",
+  };
+  const colorOf = d => GROUPS[GROUP_OF[d.code]].color;
+  document.getElementById("legend").innerHTML = Object.values(GROUPS).map(g =>
+    `<span class="legend-item"><span class="legend-square" style="background:${g.color}"></span>${g.label}</span>`).join("");
+
+  let DATA = null, drawn = false, L = null, prevX = null;
+
+  const measure = (text, size, weight) => {
+    const ctx = measure.ctx || (measure.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.font = `${weight} ${size}px ${FONT}`;
+    return ctx.measureText(text).width;
+  };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function positionTooltip(cx, cy) {
+    const r = tooltip.getBoundingClientRect();
+    let left = cx + 14, top = cy - 24;
+    if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+    if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+    tooltip.style.left = Math.max(4, left) + "px";
+    tooltip.style.top = Math.max(4, top) + "px";
+  }
+  function showTip(d, e) {
+    const y = YEARS[YEAR];
+    const row = (k, v) => `<span class="t-row"><span>${k}</span><span class="t-v">${v}</span></span>`;
+    const flag = d.flag ? `<img class="t-flag" src="./flags/${d.flag}.svg" alt="">` : "";
+    tooltip.innerHTML = `<span class="t-name">${flag}${esc(d.language)}</span>`
+      + `<span class="t-count" style="color:${colorOf(d)}">${pct(y.g(d))}</span>`
+      + `<span class="t-meta">Growth in new model repos vs ${YEAR - 1}</span>`
+      + `<hr class="t-rule">`
+      + row(`New in ${YEAR - 1}`, fmt(y.n0(d)))
+      + row(`New in ${YEAR}`, fmt(y.n1(d)));
+    tooltip.style.opacity = 1;
+    positionTooltip(e.clientX, e.clientY);
+  }
+  function hideTip() {
+    tooltip.style.opacity = 0;
+    d3.selectAll(".row").classed("on", false);
+  }
+
+  function positionPill() {
+    const pill = switchEl._pill, btn = switchEl.querySelector(".selector-button.active");
+    if (!pill || !btn) return;
+    pill.style.width = btn.offsetWidth + "px";
+    pill.style.height = btn.offsetHeight + "px";
+    pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+  }
+  function setActive() {
+    switchEl.querySelectorAll(".selector-button").forEach(b => {
+      const on = +b.dataset.year === YEAR;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    positionPill();
+  }
+  function initSwitch() {
+    const pill = document.createElement("span");
+    pill.className = "selector-pill";
+    pill.style.transition = "none";
+    switchEl.insertBefore(pill, switchEl.firstChild);
+    switchEl._pill = pill;
+    switchEl.querySelectorAll(".selector-button").forEach(btn => btn.addEventListener("click", () => {
+      if (+btn.dataset.year === YEAR) return;
+      YEAR = +btn.dataset.year;
+      setActive();
+      hideTip();
+      if (DATA && L) update(ANIMATE);
+    }));
+    setActive();
+    requestAnimationFrame(() => { pill.style.transition = ""; });
+  }
+  function placeSwitch() {
+    if (getComputedStyle(switchEl).display === "none") return;
+    switchEl._pill.style.transition = "none";
+    positionPill();
+    const sw = switchEl.offsetWidth, sh = switchEl.offsetHeight;
+    // Bottom-right corner of the plot, then 30% of the width left and 20% of the height up.
+    switchEl.style.left = `${vizEl.offsetLeft + L.W - L.padX - sw - 0.3 * L.W}px`;
+    switchEl.style.top = `${vizEl.offsetTop + L.top + L.bodyH - sh - 2 - 0.2 * L.bodyH}px`;
+    requestAnimationFrame(() => { switchEl._pill.style.transition = ""; });
+  }
+
+  function layout(W, H) {
+    const phone = W < PHONE;
+    const rows = DATA.languages;
+    const n = rows.length;
+    const fs = phone ? 12 : 13, tfs = phone ? 10.5 : 11.5;
+    const padX = phone ? 10 : 20;
+    const axisH = tfs + 10;
+    const bodyH = Math.max(160, H - axisH - 4);
+    const band = bodyH / n;
+    const flagH = Math.max(8, Math.min(phone ? 11 : 15, band * 0.62));
+    const flagW = flagH * 4 / 3;
+    const nameX = padX + d3.max(rows, d => measure(d.language, fs, 600));
+    const flagX = nameX + 7;
+    const valW = d3.max(rows, d => Math.max(...Object.values(YEARS).map(y => measure(pct(y.g(d)), fs, 600)))) + 10;
+    const anyNeg = rows.some(d => Object.values(YEARS).some(y => y.g(d) < 0));
+    const x0 = flagX + flagW + 14 + (anyNeg ? valW : 0);
+    const x1 = W - padX - valW;
+    return { W, H, phone, fs, tfs, padX, top: axisH, bodyH, band, cy: band / 2, flagH, flagW, nameX, flagX, x0, x1, barH: Math.max(6, band * 0.72) };
+  }
+
+  function scaleX() {
+    const min = Math.min(0, d3.min(DATA.languages, G));
+    const max = Math.max(0, d3.max(DATA.languages, G));
+    return d3.scaleLinear().domain([Math.floor(min / 50) * 50, Math.ceil(max / 50) * 50]).range([L.x0, L.x1]);
+  }
+  const barX = (x, v) => Math.min(x(0), x(v));
+  const barW = (x, v) => Math.abs(x(v) - x(0));
+  const valX = (x, v) => v < 0 ? x(v) - 6 : x(v) + 6;
+  const valAnchor = v => v < 0 ? "end" : "start";
+
+  function build() {
+    const W = vizEl.clientWidth, H = vizEl.clientHeight;
+    if (!W || !H) return;
+    L = layout(W, H);
+    prevX = null;
+
+    d3.select(vizEl).selectAll("svg").remove();
+    const svg = d3.select(vizEl).append("svg").attr("width", W).attr("height", H);
+    svg.append("g").attr("class", "axis");
+    svg.append("g").attr("class", "grid");
+    const row = svg.append("g").attr("class", "rows").attr("transform", `translate(0,${L.top})`)
+      .selectAll("g.row").data(DATA.languages, d => d.code).join("g").attr("class", "row");
+
+    row.append("rect").attr("class", "hit").attr("x", L.padX - 4).attr("y", 0).attr("width", W - 2 * L.padX + 8).attr("height", L.band).attr("rx", 3);
+    row.filter(d => d.flag).append("image").attr("href", d => `./flags/${d.flag}.svg`)
+      .attr("x", L.flagX).attr("y", L.cy - L.flagH / 2).attr("width", L.flagW).attr("height", L.flagH)
+      .attr("preserveAspectRatio", "none");
+    row.filter(d => d.flag).append("rect").attr("class", "flag-frame")
+      .attr("x", L.flagX).attr("y", L.cy - L.flagH / 2).attr("width", L.flagW).attr("height", L.flagH);
+    row.append("text").attr("class", "lang-name").attr("x", L.nameX).attr("y", L.cy).attr("dy", "0.35em")
+      .attr("text-anchor", "end").attr("font-size", L.fs).text(d => d.language);
+    row.append("rect").attr("class", "bar").attr("y", L.cy - L.barH / 2).attr("height", L.barH)
+      .attr("fill", colorOf);
+    row.append("text").attr("class", "val").attr("y", L.cy).attr("dy", "0.35em").attr("font-size", L.fs);
+
+    row.on("mousemove", function (e, d) { showTip(d, e); })
+      .on("mouseleave", hideTip)
+      .on("click", function (e, d) {
+        d3.selectAll(".row").classed("on", false);
+        d3.select(this).classed("on", true);
+        showTip(d, e);
+      });
+
+    placeSwitch();
+    update(false);
+
+    if (ANIMATE && !drawn) {
+      const delay = (d, i) => 150 + i * 45;
+      const rank = new Map(DATA.languages.slice().sort((a, b) => G(b) - G(a)).map((d, i) => [d.code, i]));
+      const x = scaleX();
+      row.select(".bar").attr("x", x(0)).attr("width", 0).transition().delay(d => delay(d, rank.get(d.code))).duration(700).ease(d3.easeCubicOut)
+        .attr("x", d => barX(x, G(d))).attr("width", d => barW(x, G(d)));
+      row.select(".val").attr("opacity", 0).transition().delay(d => 600 + rank.get(d.code) * 45).duration(300).attr("opacity", 1);
+    }
+    drawn = true;
+  }
+
+  function update(animate) {
+    const svg = d3.select(vizEl).select("svg");
+    const x = scaleX();
+    const from = prevX || x;
+    const t = animate ? svg.transition("year").duration(SWITCH_MS).ease(d3.easeCubicInOut) : null;
+    const go = s => t ? s.transition(t) : s;
+    const rank = new Map(DATA.languages.slice().sort((a, b) => G(b) - G(a)).map((d, i) => [d.code, i]));
+    const ticks = x.ticks(L.phone ? 4 : 5);
+    const tickText = d => d === 0 ? "0%" : pct(d);
+
+    vizEl.setAttribute("aria-label", `Bar chart of the growth in new Hugging Face model repos for 21 languages, ${YEAR} against ${YEAR - 1}, coloured by language group. Counts repos created from January to early December each year`);
+
+    svg.select("g.axis").selectAll("text.tick").data(ticks, d => d).join(
+      enter => enter.append("text").attr("class", "tick").attr("y", L.tfs).attr("text-anchor", "middle")
+        .attr("font-size", L.tfs).text(tickText).attr("x", d => from(d)).attr("opacity", t ? 0 : 1),
+      update => update,
+      exit => exit.call(s => t ? s.transition(t).attr("x", d => x(d)).attr("opacity", 0).remove() : s.remove())
+    ).call(s => go(s).attr("x", d => x(d)).attr("opacity", 1));
+
+    svg.select("g.grid").selectAll("line").data(ticks, d => d).join(
+      enter => enter.append("line").attr("class", d => d === 0 ? "zero-line" : "grid-line")
+        .attr("y1", L.top - 2).attr("y2", L.top + L.bodyH)
+        .attr("x1", d => from(d)).attr("x2", d => from(d)).attr("opacity", t ? 0 : 1),
+      update => update,
+      exit => exit.call(s => t ? s.transition(t).attr("x1", d => x(d)).attr("x2", d => x(d)).attr("opacity", 0).remove() : s.remove())
+    ).call(s => go(s).attr("x1", d => x(d)).attr("x2", d => x(d)).attr("opacity", 1));
+
+    const row = svg.selectAll("g.row");
+    row.selectAll(".bar, .val").interrupt();
+    go(row).attr("transform", d => `translate(0,${rank.get(d.code) * L.band})`);
+    go(row.select(".bar")).attr("x", d => barX(x, G(d))).attr("width", d => barW(x, G(d)));
+    const val = row.select(".val").attr("text-anchor", d => valAnchor(G(d)));
+    if (t) {
+      val.transition(t).attr("x", d => valX(x, G(d))).attr("opacity", 1)
+        .tween("text", function (d) {
+          const node = this, i = d3.interpolateNumber(node._v ?? G(d), G(d));
+          return k => { node._v = i(k); node.textContent = pct(node._v); };
+        });
+    } else {
+      val.interrupt("year").attr("opacity", 1).attr("x", d => valX(x, G(d))).text(d => pct(G(d))).each(function (d) { this._v = G(d); });
+    }
+    prevX = x;
+  }
+
+  document.addEventListener("pointerdown", e => {
+    if (!e.target.closest(".row")) hideTip();
+  }, true);
+
+  initSwitch();
+
+  let lastSize = "";
+  function buildIfResized() {
+    const size = `${vizEl.clientWidth}x${vizEl.clientHeight}`;
+    if (size === lastSize) return;
+    lastSize = size;
+    build();
+  }
+
+  d3.json("./data/data.json").then(d => {
+    DATA = d;
+    buildIfResized();
+    let timer;
+    new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(buildIfResized, 120); }).observe(vizEl);
+  }).catch(err => {
+    vizEl.innerHTML = '<div class="error-message">Could not load the data.</div>';
+    console.error(err);
+  });
+})();
+</script>
+</body>
+</html>
