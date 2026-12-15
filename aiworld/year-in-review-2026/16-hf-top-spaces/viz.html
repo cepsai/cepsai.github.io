@@ -58,7 +58,8 @@ a .logo { cursor: pointer; }
 a:hover .app-name, a:focus .app-name { fill: var(--accent); text-decoration: underline; }
 .app-author { fill: var(--muted); }
 .rank { fill: var(--faint); font-variant-numeric: tabular-nums; }
-.val { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.val { fill: var(--ink-2); font-weight: var(--fw-emphasis); font-variant-numeric: tabular-nums; }
+.strip-head { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 .row, .seg { transition: opacity 0.15s ease; }
 .row.dim, .seg.dim { opacity: 0.25; }
 .bar, .seg rect { cursor: pointer; }
@@ -196,14 +197,17 @@ html[data-banner="1"] .viz-grid { padding-bottom: 0; }
     const headH = 4;
     // Phone: the pie gets its own space under the bars. Desktop: it sits in the bottom-right corner, beside the short bars.
     const pieR = phone ? Math.min(70, W * 0.2) : 0;
-    const stripH = phone ? 2 * pieR + 34 : 0;
+    const stripH = phone ? 2 * pieR + 42 : 0;
+    // Value axis under the bars, as on Days 14 and 15
+    const tickFs = 11, titleFs = phone ? 11 : 12;
+    const axisH = tickFs + titleFs + 22;
     const n = top.length;
-    const bodyH = Math.max(120, H - headH - stripH - 8);
+    const bodyH = Math.max(120, H - headH - stripH - axisH - 8);
     const band = bodyH / n;
     const logoS = Math.min(phone ? 16 : 22, band * 0.7);
     const max = d3.max(top, d => d.likes);
-    const valW = measure(fmt(max), fs, 400) + 8;
-    const rankW = measure("15", fs, 400) + 6;
+    const valW = measure(fmt(max), fs, 600) + 8;
+    const rankW = 0;
 
     // Desktop: name and author left of the bar. Phone: name and author above a thin bar.
     let labelW, x0, x1, barH;
@@ -217,12 +221,22 @@ html[data-banner="1"] .viz-grid { padding-bottom: 0; }
       labelW = Math.min(Math.max(nameW, authW) + logoS + 10, W * 0.36);
       x0 = padX + rankW + labelW + 10;
       x1 = W - padX - valW;
-      barH = Math.max(8, Math.min(24, band * 0.62));
+      barH = Math.max(8, Math.min(30, band * 0.72));
     }
-    const x = d3.scaleLinear().domain([0, max]).range([x0, x1]);
+    const x = d3.scaleLinear().domain([0, max]).nice().range([x0, x1]);
 
     d3.select(vizEl).selectAll("svg").remove();
     const svg = d3.select(vizEl).append("svg").attr("width", W).attr("height", H);
+
+    const axisY = headH + bodyH;
+    const gAxis = svg.append("g").attr("class", "axis").attr("transform", `translate(0,${axisY})`);
+    const ticks = gAxis.selectAll("g.tick").data(x.ticks(phone ? 3 : 6)).join("g").attr("class", "tick")
+      .attr("transform", d => `translate(${x(d)},0)`);
+    ticks.append("line").attr("class", "grid-line").attr("y1", 0).attr("y2", -bodyH);
+    ticks.append("text").attr("y", 8).attr("dy", ".71em").attr("text-anchor", "middle").attr("font-size", tickFs)
+      .text(d => d === 0 ? "0" : fmt(d));
+    svg.append("text").attr("class", "axis-title").attr("text-anchor", "middle")
+      .attr("x", (x0 + x1) / 2).attr("y", axisY + axisH - 4).attr("font-size", titleFs).text("Likes");
 
     const gRows = svg.append("g").attr("transform", `translate(0,${headH})`);
     const rows = gRows.selectAll("g.row").data(top).join("g").attr("class", "row")
@@ -231,7 +245,6 @@ html[data-banner="1"] .viz-grid { padding-bottom: 0; }
     const href = d => "https://huggingface.co/spaces/" + d.id;
     if (phone) {
       const ly = band - barH - 4;
-      rows.append("text").attr("class", "rank").attr("x", padX).attr("y", band - 3).attr("font-size", sfs).text(d => d.rank);
       const pl = Math.min(14, fs + 2);
       const off = d => d.avatar ? pl + 4 : 0;
       rows.filter(d => d.avatar).append("image").attr("href", d => "./icons/" + d.avatar)
@@ -254,7 +267,6 @@ html[data-banner="1"] .viz-grid { padding-bottom: 0; }
         .attr("x", d => x(d.likes) + 5).text(d => fmt(d.likes));
     } else {
       const cy = band / 2;
-      rows.append("text").attr("class", "rank").attr("x", padX + rankW - 6).attr("text-anchor", "end").attr("y", cy).attr("dy", "0.35em").attr("font-size", fs).text(d => d.rank);
       const a = rows.append("a").attr("href", href).attr("target", "_blank").attr("rel", "noopener");
       const lx = x0 - 10;
       const two = band >= fs + sfs + 4;
@@ -291,7 +303,7 @@ html[data-banner="1"] .viz-grid { padding-bottom: 0; }
     if (phone) {
       r = pieR;
       pcx = W / 2;
-      pcy = headH + bodyH + 8 + sfs + 10 + r;
+      pcy = headH + bodyH + axisH + 16 + sfs + 10 + r;
     } else {
       // Room right of the longest bar among rows 7 to 15 and below row 6
       const rowFrom = 6;
@@ -304,6 +316,8 @@ html[data-banner="1"] .viz-grid { padding-bottom: 0; }
       pcy = freeBottom - r - 0.05 * H;
     }
     const g = svg.append("g");
+    // White disc behind the pie so the grid lines do not run through it
+    g.append("circle").attr("cx", pcx).attr("cy", pcy).attr("r", r + 6).attr("fill", "#fff");
     g.append("text").attr("class", "strip-head").attr("x", pcx).attr("y", pcy - r - 10)
       .attr("text-anchor", "middle").attr("font-size", phone ? sfs + 1 : fs + 1).text(headTxt);
     const pie = d3.pie().sort(null).value(d => d.apps)(split.filter(d => d.apps > 0));
