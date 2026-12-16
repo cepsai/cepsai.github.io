@@ -270,6 +270,62 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
 - Data: `data.js`, `window.DATA = {tree, meta}`, tree region > organisation > paper, leaf value is the author share. Built by `scripts/build_sunburst.py` in the Workbench folder.
 - Chart: drawn final on first paint, centred, "Top 50 / Papers" in the hole. Region colours from Day 13. Europe is written along its thin slice. Org logos sit in arcs wide enough to hold one. 95 of 110 named organisations have a logo in `icons/`, sources in `icons/SOURCES.md`. Hover or click a region to show its flag and share in the centre, an organisation to show its logo, name and count. Click pins it, click again or the background to clear. The tooltip lists the papers with their shares and links. Clicking a paper slice opens its Hugging Face page. Shares under 1 show two decimals.
 
+## Day 16: The most-liked Hugging Face Spaces created in 2026
+
+- Source: `hfmlsoc/hub_weekly_snapshots`, spaces table, snapshot 2026-12-09. Spaces created 2026-01-01 to 2026-12-09, none private. Likes as of the snapshot. New chart, built 2026-12-14.
+- Embed: `16-hf-top-spaces/viz.html`.
+- Params: `banner=1` hides the footer. `animation=0` draws the bars at full length. `controls=0` is accepted and changes nothing, since there is no switch.
+- Selection: top by likes after leaving out face-swap apps, clearly adult apps and near-copies of another app on the list. Each left-out Space and its reason is in `~/Desktop/Workbench/hf-top-spaces-2026/out/exclusions.csv`.
+- Kinds of app: tagged by hand from each card and README, 7 kinds. Tags and a one-line reason per app in `out/tags.csv` in the same Workbench folder.
+- Data: `data/data.json`, the top 15 with name, author, likes, kind and a short "what it does", plus the kind split of the top 50. Built by `scripts/build.py` in the Workbench folder.
+- Chart: ranked bars of the top 15, coloured by kind. Each app name links to its Space. Org logos sit by the name where the author is an organisation with its own logo, saved in `icons/`. Three come from Day 14's icons, five are the orgs' Hugging Face avatars. A strip under the bars shows the kinds of app in the top 50, by count. Clicking a legend item or strip segment fades the other kinds. At under 600 px the name and author sit above a thin bar.
+- Edits 2026-12-15, Franri's review. Title removed. Source line cut to "Source: Hugging Face Hub". Every author now has its Hugging Face avatar in `icons/`, six added. The strip became a pie, "What the top 50 do", in the lower right on desktop, moved 15% of the width left and 15% of the height up. On phones it sits centred under the bars. The tooltip shows what the app does in large type. Clicking a bar opens the Space.
+- Later edits 2026-12-15. Likes switched to the live HF API, pulled 15:24Z. Tooltip laid out from Franri's mock-up, with an organisation or person icon by the author. House style brought in line with Days 14 and 15: a Likes axis with dotted grid lines, bold value labels, no rank column, thicker bars. A white disc keeps the grid lines out of the pie.
+
+## Day 17: Growth in new model repos per language on Hugging Face
+
+- Tile number not fixed yet. The folder may be renamed.
+- Source: `hfmlsoc/hub_weekly_snapshots`, models table, snapshot 2026-12-09. Built 2026-12-15, rebuilt the same day on the method of the 2025 chart "Growing Number Of Non-English Models".
+- Embed: `17-hf-languages/viz.html`.
+- Embed: the 2026 / 2025 switch shows in the tile, as on Day 11.
+- Params: `controls=0` hides the 2026 / 2025 switch. `year=2025` opens on 2025. The default is 2026. `banner=1` hides the switch and the footer. `animation=0` draws the bars in place.
+- Languages: a repo counts for a language if it carries that ISO 639-1 code as a tag, lowercase match. Every repo counts, however many languages it tags.
+- Growth 2026: new model repos created 1 Jan to 9 Dec 2026 against those created 1 Jan to 9 Dec 2025.
+- Growth 2025: the 2025 window against 1 Jan to 9 Dec 2024. All years come from the 2026 snapshot, so repos deleted since are missing. That hits older years harder.
+- Selection: the 21 languages of the 2025 chart, fixed, ordered by 2026 growth.
+- Data: `data/data.json`, one row per language with `code`, `language`, `flag`, `new_2024`, `new_2025`, `new_2026`, `growth_2025` and `growth_2026`. Built by `scripts/build.py` in `~/Desktop/Workbench/hf-languages-2026/`.
+- Flags: small SVGs in `flags/`, one per language for its home country. 17 from flag-icons 7.5.0 (MIT). Spain, Portugal, Saudi Arabia and Iran are simplified by hand. Ukraine and Romania are drawn in the same plain style. Arabic uses Saudi Arabia and English the United Kingdom. `np.svg` and `ir.svg` are left over from the first version.
+- Chart: one bar per language, coloured by language group, with the name and flag to its left and the growth label at its end. A negative bar would go left of the zero line with its label on its left, and the axis would start below zero.
+- Switch: sits at the bottom right of the plot, where the bars are short in both years. On a switch the bars grow or shrink to the new value and the rows slide to their new order in 750 ms. Names, flags and colours move with the bar. The labels count to the new number. The axis rescales and its ticks slide. Resize redraws with no animation. Reduced motion switches at once.
+- Tooltip: language and flag, the growth for the chosen year in the group colour, then new repos in the year before and the year, then the note "Jan to early Dec each year".
+
+## Day 18: Family trees of the top base-model families
+
+- Source: Malte's chart "Qwen is king", `viz01g_qwen_king.html`, received 2026-12-15. A copy is in `~/Desktop/Workbench/hf-base-models-2026/raw/`. His idea, tree and click-to-open are kept. Rebuilt in the house style of Days 14 and 15.
+- Snapshot: `hfmlsoc/hub_weekly_snapshots`, models table, 2026-12-02, against 2025-12-31. The same data and method as Day 14, so family totals match Day 14's `downloads_2026` to the unit.
+- Embed: `18-hf-family-trees/viz.html`.
+- Params: `controls=0` hides the Back / hint row. Clicking the centre or Esc still goes back. `banner=1` hides that row and the footer. `animation=0` draws the final state and opens families with no zoom.
+- Data: `data/tree.json`, Malte's schema with measure `dl` only. Family > base model > derivative > its children. Built by `scripts/build_tree.py` and checked by `scripts/verify_tree.py` in `~/Desktop/Workbench/hf-base-models-2026/`. Notes in `out/day18_tree_notes.md` there.
+- Method against his file: a base model is the root repo at the top of the chain, as on Day 14. His was the nearest official family repo. Family totals are the same either way, but the order of base models changes. SmolLM is in, as on Day 14. Likes are dropped. His limits are kept: top 20 base models per family, top 20 derivatives per base model, then 5 and 3 children. Children under 1% of the parent arc are not drawn. Detail for the top 5 families only.
+- Edits against his file:
+  1. d3, `theme.css` and fonts load from `../shared/`. His inlined d3, HF logo and data are gone. Data loads from `data/tree.json`.
+  2. Full-screen grid of Days 14 to 16. Source bottom left, AI World logo bottom right. No h1, intro, full-screen button, HF logo, data link or note.
+  3. Removed the overview half-circle, the gallery and half-sunburst modes, the family buttons and the colour-by-type switch.
+  4. Removed the likes shading.
+  5. Rings coloured by family in his brand colours, lighter further out, neighbours alternate between two tints. Grouped slices are grey. SmolLM gets HF orange, other unknown families a fallback colour.
+  6. Legend of three items. Base models, models built on them, other derivatives grouped.
+  7. Family badge from `icons/` and name in the centre of each circle, as in the open view. A centre too small for a readable name shows only the badge, as on phones. One label under each circle, share of all 11 families in bold then the total in millions, like "68% (3,756 M)". A hairline marks the circle's edge. His grey disc behind each circle is gone. The centre never drops below about 21 to 30 px, so small circles give their rings less room.
+  8. The opened family shows badge, name and total in the centre. Back button in Day 14's blue style.
+  9. House tooltip with slashes as separators. Taps show it on a phone.
+  10. The top view picks one row or a wrapped grid to make circles as big as possible. On a phone Qwen sits alone on top.
+  11. Circles fade in one by one on load.
+  12. Both views share one ring layout, `RING` in the code. The centre takes 15% of the radius and there are four rings. His small circles had an 18% centre and three rings, so the rings jumped on a click.
+  13. Opening a family grows the clicked circle to the centre in 800 ms by redrawing its rings at each step. His version scaled the circle as a picture, so the white lines thickened, then it swapped in a new chart with a fade. Now the slices stay the same and only the labels and the centre text fade in. Back runs the same move in reverse.
+  14. Legend reads the rings from the centre out, in the tints of the family on screen. The tooltip follows Days 14 and 15, with a bold name, then label and number rows with full numbers.
+  15. Above 600 px wide, Qwen sits on the left and the next four families form a 2-by-2 grid on the right, Gemma and Llama on top, Mistral and DeepSeek below (`columnLayout`). Phones keep the rows.
+  16. The legend shows only in the open view. Its row keeps its height when hidden, so the plot does not change size and the grow move lands exactly. The hint has a mouse pointer icon and is 1.2 times the house control size.
+- Known: on a phone the opened sunburst is limited by the screen width, so there is empty space above and below it.
+
 ## Day 19: AI apps (Spaces) on Hugging Face, running total
 
 - Source: live AI World chart `https://aiworld.eu/hf/totals/viz.html`, Spaces view, copied 2026-12-14. The live template had not changed since Day 10.

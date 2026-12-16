@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Models on Hugging Face built on each base model family, by family tree</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+    --aiw-blue: #1D3F9E;
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+#container-switch { grid-row: 3; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px clamp(8px, 2vw, 24px); padding: 2px 12px 4px; }
+#container3 { grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 4; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.play-button, .hint { display: inline-flex; align-items: center; justify-content: center; gap: clamp(4px, 0.625vw, 8px); padding: clamp(4px, 0.8vh, 8px) clamp(9px, 1.4vw, 16px); font-size: var(--fs-control); font-weight: 600; white-space: nowrap; border: 1px solid transparent; border-radius: var(--radius-ui); line-height: 1.2; }
+#container-switch .play-button { color: #fff; background: var(--aiw-blue); border-color: var(--aiw-blue); cursor: pointer; font-family: var(--font); }
+#container-switch .play-button svg { width: clamp(8px, 0.9vw, 11px); height: clamp(8px, 0.9vw, 11px); fill: #fff; }
+.play-button:hover { filter: brightness(0.85); }
+.play-button:focus-visible { outline: 2px solid var(--aiw-blue); outline-offset: 2px; }
+.hint { color: var(--muted); font-size: calc(var(--fs-control) * 1.2); }
+.hint svg { width: 1.1em; height: 1.1em; fill: var(--muted); flex-shrink: 0; }
+[hidden] { display: none !important; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 280px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 4px; word-break: break-word; }
+#tooltip .t-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; font-variant-numeric: tabular-nums; }
+#tooltip .t-num { text-align: right; }
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+#tooltip .t-logo { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 6px; }
+#tooltip .t-row .t-logo { width: 14px; height: 14px; vertical-align: -3px; margin-right: 4px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend); }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; white-space: nowrap; }
+.legend-square { flex-shrink: 0; }
+.legend-ring { flex-shrink: 0; width: calc(var(--swatch-size) * 1.5); height: calc(var(--swatch-size) * 1.5); }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+.fam { cursor: pointer; }
+.fam-name { font-weight: var(--fw-title); fill: var(--ink); }
+.fam-val { fill: var(--muted); font-variant-numeric: tabular-nums; }
+.fam-share { font-weight: var(--fw-title); fill: var(--ink); font-variant-numeric: tabular-nums; }
+.core-btn { cursor: pointer; }
+.hov path:not(.hl), .hov text:not(.hl) { opacity: 0.22; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container2, #container3, #container4, #container-switch { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #container-switch { display: none !important; }
+html[data-banner="1"] #container-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Family trees of models on Hugging Face built on the biggest base model families, sized by downloads in 2026"></div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container-switch" class="container">
+    <button type="button" class="play-button" id="back" hidden><svg viewBox="0 0 10 10"><path d="M9 0L0 5L9 10Z"/></svg>All families</button>
+    <span class="hint" id="hint"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v11.2l3-2.9 2 4.7 2.1-.9-2-4.6h4.2z"/></svg>Click a circle to open the family</span>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/datasets/hfmlsoc/hub_weekly_snapshots" target="_blank" rel="noopener">Hugging Face Hub</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+(function () {
+  const HOUSE = {
+    font: 'system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Helvetica, Arial, sans-serif'
+  };
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+  const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ANIMATE = PARAMS.get("animation") !== "0" && !REDUCED;
+
+  const DATA_URL = "./data/tree.json";
+  const FC = {
+    Qwen: "#615CED", Llama: "#0866FF", Gemma: "#1E8E3E", Mistral: "#FA520F", DeepSeek: "#4D6BFE", GLM: "#2D3A8C",
+    "gpt-oss": "#10A37F", Kimi: "#27272A", Phi: "#00A4EF", FLUX: "#52525B", SmolLM: "#FF9D00"
+  };
+  const FALLBACK = ["#126782", "#d81159", "#8b5cf6", "#ffbc42", "#10b981", "#64748b"];
+  const LOGO = {
+    Qwen: "qwen.webp", Gemma: "google.jpeg", Llama: "meta.png", Mistral: "mistral.jpeg", FLUX: "blackforest.jpeg",
+    DeepSeek: "deepseek.png", Phi: "microsoft.jpeg", GLM: "zai.png", "gpt-oss": "openai.jpeg", SmolLM: "huggingface.jpeg",
+    Kimi: "moonshotai.webp"
+  };
+  const REL_ONE = { finetune: "Fine-tune", adapter: "Adapter", quantized: "Quantized version", merge: "Merge" };
+  const GREY = "#d5d9df";
+  const PHONE = 600;
+
+  const fmt = d3.format(",");
+  const fmtS = d3.format(".3~s");
+  const F = v => fmtS(v).replace("G", "bn");
+  const short = s => s.replace(/^[^/]+\//, "");
+  const tint = (c, a) => d3.interpolateRgb(c, "#fff")(a);
+  const pct = (v, t) => { const p = 100 * v / t; return p > 0 && p < 0.5 ? "<1%" : Math.round(p) + "%"; };
+
+  const vizContainer = document.getElementById("viz");
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+
+  let M = null, FAMS = [], ALL = 0, NFAM = 0;
+  let svg, gTop, gFull, gA, gT, gC;
+  let view = null, busy = false, lastSize = { W: 0, H: 0 };
+  let lastPointerType = "mouse";
+  document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; }, true);
+
+  const famColor = f => {
+    if (FC[f]) return FC[f];
+    const i = FAMS.findIndex(d => d.id === f);
+    return FALLBACK[(i < 0 ? 0 : i) % FALLBACK.length];
+  };
+
+  const measureText = (text, size, weight) => {
+    const ctx = measureText.ctx || (measureText.ctx = document.createElement("canvas").getContext("2d"));
+    ctx.font = `${weight} ${size}px ${HOUSE.font}`;
+    return ctx.measureText(text).width;
+  };
+
+  function positionTooltip(cx, cy) {
+    const r = tooltip.getBoundingClientRect();
+    let left = cx + 14, top = cy - 24;
+    if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+    if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+    if (top < 4) top = 4;
+    tooltip.style.left = Math.max(4, Math.min(left, window.innerWidth - 4 - r.width)) + "px";
+    tooltip.style.top = top + "px";
+  }
+  function showTip(e, html) {
+    tooltip.innerHTML = html;
+    tooltip.style.opacity = 1;
+    positionTooltip(e.clientX, e.clientY);
+  }
+  function hideTip() { tooltip.style.opacity = 0; }
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Tooltip in the calendar standard of Days 14 and 15. A bold name, then label / number rows with full numbers.
+  const fmtFull = v => fmt(Math.round(v));
+  const row = (k, v) => `<div class="t-row"><span>${k}</span><span class="t-num">${v}</span></div>`;
+  const sw = col => `<span class="t-sw" style="background:${col}"></span>`;
+  const logo = f => LOGO[f] ? `<img class="t-logo" src="./icons/${LOGO[f]}" alt="">` : sw(famColor(f));
+
+  function famTip(fd) {
+    return `<span class="t-name">${logo(fd.id)}${esc(fd.id)}</span>` +
+      row("Downloads in 2026", fmtFull(fd.tot)) +
+      row(`Share of all ${NFAM} families`, pct(fd.tot, ALL));
+  }
+  function nodeTip(d, fam, famTotal) {
+    const id = d.data.id;
+    const famRow = row("Family", `${logo(fam)}${esc(fam)}`);
+    if (id === "rest") {
+      const v = d.depth === 3 && d.data.real != null ? d.data.real : d.value;
+      const name = d.depth === 1 ? "Other base models" : `Smaller models built on ${esc(short(d.parent.data.id))}`;
+      return `<span class="t-name">${sw(GREY)}${name}</span>` +
+        row("Models", fmtFull(d.data.n || 0)) +
+        row("Downloads in 2026", fmtFull(v));
+    }
+    if (d.depth === 1) {
+      return `<span class="t-name">${esc(short(id))}</span>` + famRow +
+        row("Downloads of models built on it", fmtFull(d.value)) +
+        row(`Share of ${esc(fam)}`, pct(d.value, famTotal));
+    }
+    const own = d.depth === 2 ? d.data.o : d.data.real;
+    let html = `<span class="t-name">${esc(short(id))}</span>` +
+      row("Made by", esc(id.split("/")[0])) +
+      row("Type", REL_ONE[d.data.rel] || "Model built on it") +
+      row("Built on", esc(short(d.parent.data.id))) +
+      row("Downloads in 2026", fmtFull(own != null ? own : d.value));
+    if (d.data.kids_n) html += row("Models built on it", fmtFull(d.data.kids_n));
+    return html;
+  }
+
+  function colorFn(c) {
+    const alt = d => d.parent ? d.parent.children.indexOf(d) % 2 : 0;
+    const steps = { 1: [0, 0.2], 2: [0.32, 0.44], 3: [0.52, 0.62], 4: [0.7, 0.78] };
+    return d => {
+      if (d.data.id === "rest") return GREY;
+      const s = steps[Math.min(4, d.depth)] || steps[4];
+      return tint(c, s[alt(d)]);
+    };
+  }
+  const inkOn = col => d3.hsl(col).l > 0.7 ? "#1f2937" : "#fff";
+
+  // Legend reads the rings from the centre out, in the tints of the family on screen.
+  // The top view uses the leading family's tints.
+  function buildLegend(fam) {
+    const legend = document.getElementById("legend");
+    legend.innerHTML = "";
+    const c = famColor(fam || (FAMS[0] && FAMS[0].id));
+    const col = colorFn(c);
+    const sq = depth => `<span class="legend-square" style="background:${col({ depth, data: {} })}"></span>`;
+    const items = [
+      { sw: sq(1), label: "Base models" },
+      { sw: sq(2), label: "Models built on them" },
+      { sw: sq(3), label: "Models built on those" },
+      { sw: `<span class="legend-square" style="background:${GREY}"></span>`, label: "Smaller ones, grouped" }
+    ];
+    items.forEach(it => {
+      const el = document.createElement("div");
+      el.className = "legend-item";
+      el.innerHTML = it.sw + `<span>${it.label}</span>`;
+      legend.appendChild(el);
+    });
+  }
+
+  function size() {
+    return { W: Math.max(200, vizContainer.clientWidth), H: Math.max(160, vizContainer.clientHeight) };
+  }
+  function setSvgSize() {
+    const s = size();
+    lastSize = s;
+    svg.attr("width", s.W).attr("height", s.H).attr("viewBox", `0 0 ${s.W} ${s.H}`);
+    return s;
+  }
+
+  // One ring layout for the small circles and the opened family, so a click only changes the size.
+  // Gaps and line widths grow smoothly with the radius, so nothing jumps while a circle grows.
+  const RING = [0, 0.15, 0.42, 0.64, 0.84, 1];
+  const MOVE_MS = 800;
+  // The centre never gets smaller than CMIN px, so a small circle still fits its logo and name.
+  // The rings share what is left. Big circles are untouched, because 15% of R is already larger.
+  let CMIN = 27;
+  function ringStyle(R) {
+    const s = Math.min(1, R / 120);
+    const c = Math.min(R * 0.5, Math.max(RING[1] * R, CMIN));
+    const rad = RING.map((q, k) => k === 0 ? 0 : c + (q - RING[1]) / (1 - RING[1]) * (R - c));
+    return { rad, inner: 0.3 + 0.5 * s, pad: 0.003 * s, sw: 0.2 + 0.4 * s };
+  }
+  function ringArc(R) {
+    const g = ringStyle(R);
+    return d3.arc().startAngle(d => d.x0).endAngle(d => d.x1)
+      .innerRadius(d => g.rad[d.depth] + g.inner)
+      .outerRadius(d => d.depth === 1 && d.data.id === "rest" ? g.rad[5] : g.rad[Math.min(5, d.depth + 1)])
+      .padAngle(g.pad).padRadius(R);
+  }
+  const ringNodes = root => root.descendants().filter(d => d.depth && d.depth <= 4 && d.data.id !== "self" && d.x1 > d.x0);
+  // Redraw a family group at radius R, centred at (cx, cy).
+  function placeRings(g, R, cx, cy) {
+    const arc = ringArc(R), st = ringStyle(R);
+    g.attr("transform", `translate(${cx},${cy})`);
+    g.selectAll("path.ring").attr("d", arc).attr("stroke-width", st.sw);
+    g.select("circle.core").attr("r", Math.max(0, st.rad[1] - 1));
+    g.select("circle.bgd").attr("r", R);
+  }
+
+  // Logo above the name, white on the family colour, sized to fit a centre of radius c.
+  function centreLabel(g, f, c) {
+    const cl = g.append("g").attr("class", "cl").attr("pointer-events", "none");
+    const hasLogo = !!LOGO[f];
+    let fs = Math.max(7, Math.min(15, c * 0.4, 1.45 * c / Math.max(1, measureText(f, 1, 700))));
+    // Too small to read the name, so a tiny centre shows only a larger logo.
+    if (hasLogo && fs < 8.5) {
+      const b = Math.round(c * 1.0);
+      cl.append("rect").attr("x", -b / 2 - 2).attr("y", -b / 2 - 2).attr("width", b + 4).attr("height", b + 4).attr("rx", 3).attr("fill", "#fff");
+      cl.append("image").attr("href", "./icons/" + LOGO[f]).attr("x", -b / 2).attr("y", -b / 2)
+        .attr("width", b).attr("height", b).attr("preserveAspectRatio", "xMidYMid slice");
+      return cl;
+    }
+    const b = hasLogo ? Math.round(c * 0.6) : 0, gap = hasLogo ? c * 0.08 : 0;
+    const top = -(b + gap + fs) / 2;
+    if (hasLogo) {
+      cl.append("rect").attr("x", -b / 2 - 2).attr("y", top - 2).attr("width", b + 4).attr("height", b + 4).attr("rx", 3).attr("fill", "#fff");
+      cl.append("image").attr("href", "./icons/" + LOGO[f]).attr("x", -b / 2).attr("y", top)
+        .attr("width", b).attr("height", b).attr("preserveAspectRatio", "xMidYMid slice");
+    }
+    cl.append("text").attr("text-anchor", "middle").attr("y", top + b + gap + fs * 0.82).attr("fill", "#fff")
+      .attr("font-weight", 700).attr("font-size", fs).text(f);
+    return cl;
+  }
+
+  function partitionTop(f) {
+    const T0 = M.families[f];
+    const T = { ...T0, children: T0.children.filter(z => !z.orest) };
+    return d3.partition().size([2 * Math.PI, 1])(d3.hierarchy(T).sum(d => d.children ? 0 : (d.v || 0)));
+  }
+
+  // Wide screens. The biggest family on the left, the next ones in a 2-by-2 grid on the right,
+  // [[2nd, 3rd], [4th, 5th]]. Returns null when that leaves the circles smaller than MINR,
+  // and topLayout falls back to rows.
+  function columnLayout(W, H, items, gap, rowGap, TOPH, LH) {
+    const n = items.length, MINR = 40;
+    if (n < 4 || W < PHONE) return null;
+    const grid = [];
+    for (let i = 1; i < n; i += 2) grid.push(d3.range(i, Math.min(i + 2, n)));
+    const vGap = Math.max(6, rowGap * 0.5);
+    const cell = (s, i) => i == null ? 0 : Math.max(2 * s * items[i].q, items[i].lw);
+    const colWs = s => [0, 1].map(c => d3.max(grid, r => cell(s, r[c])));
+    const rowHs = s => grid.map(r => d3.max(r, i => 2 * s * items[i].q) + LH);
+    const width = s => cell(s, 0) + d3.sum(colWs(s)) + gap * 2;
+    const height = s => Math.max(2 * s * items[0].q + LH, d3.sum(rowHs(s)) + vGap * (grid.length - 1));
+    const fits = s => width(s) <= W - 20 && height(s) <= H - 4;
+    let lo = 1, hi = Math.max(W, H);
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+    const s = lo;
+    if (s * items[0].q < MINR) return null;
+    const cw = colWs(s), rh = rowHs(s), w0 = cell(s, 0);
+    const spare = Math.max(0, W - 20 - w0 - d3.sum(cw) - gap * 2);
+    const g2 = gap + Math.min(spare / 3, W * 0.04);
+    const x0 = (W - (w0 + d3.sum(cw) + g2 * 2)) / 2;
+    const pos = [];
+    // The label sits below each circle, so circles sit LH / 2 above the middle of their slot.
+    pos[0] = { cx: x0 + w0 / 2, cy: (H - LH) / 2, R: s * items[0].q };
+    const colX = [x0 + w0 + g2 + cw[0] / 2, x0 + w0 + g2 + cw[0] + g2 + cw[1] / 2];
+    let y = (H - (d3.sum(rh) + vGap * (grid.length - 1))) / 2;
+    grid.forEach((r, ri) => {
+      // Circles in one row share a centre line, so their labels line up.
+      const cy = y + (rh[ri] - LH) / 2;
+      r.forEach((i, c) => { pos[i] = { cx: colX[c], cy, R: s * items[i].q }; });
+      y += rh[ri] + vGap;
+    });
+    return pos;
+  }
+
+  function topLayout(W, H, items, fs) {
+    const gap = Math.max(8, W * 0.012), rowGap = Math.max(10, H * 0.03);
+    // One label line above each circle (the share) and one below (the total).
+    // One label line under each circle. TOPH is a small top margin.
+    const TOPH = 4, LH = fs * 1.2 + 10;
+    const n = items.length;
+    const col = columnLayout(W, H, items, gap, rowGap, TOPH, LH);
+    if (col) return col;
+    const configs = [[d3.range(n)]];
+    if (n > 1) {
+      const rest = d3.range(1, n), chunks = [[0]];
+      const per = Math.ceil(rest.length / Math.ceil(rest.length / 4));
+      for (let i = 0; i < rest.length; i += per) chunks.push(rest.slice(i, i + per));
+      configs.push(chunks);
+      if (n > 3) { const h = Math.ceil(n / 2); configs.push([d3.range(h), d3.range(h, n)]); }
+    }
+    let best = null;
+    configs.forEach(rows => {
+      const sumMax = d3.sum(rows, r => d3.max(r, i => items[i].q));
+      let sHi = (H - 4 - rows.length * LH - rowGap * (rows.length - 1)) / (2 * sumMax);
+      if (sHi <= 0) return;
+      const widthAt = (r, s) => d3.sum(r, i => Math.max(2 * s * items[i].q, items[i].lw)) + gap * (r.length - 1);
+      const fits = s => rows.every(r => widthAt(r, s) <= W - 20);
+      if (!fits(1)) return;
+      let lo = 1, hi = sHi;
+      if (fits(hi)) lo = hi;
+      else for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+      if (!best || lo > best.s * 1.04) best = { s: lo, rows };
+    });
+    if (!best) best = { s: Math.max(4, Math.min(W, H) / 8), rows: configs[0] };
+    const s = best.s, rows = best.rows;
+    const rowH = rows.map(r => 2 * s * d3.max(r, i => items[i].q) + LH);
+    const totalH = d3.sum(rowH) + rowGap * (rows.length - 1);
+    let y = Math.max(2, (H - totalH) / 2);
+    const pos = [];
+    rows.forEach((r, ri) => {
+      const maxR = s * d3.max(r, i => items[i].q);
+      const widths = r.map(i => Math.max(2 * s * items[i].q, items[i].lw));
+      const used = d3.sum(widths) + gap * (r.length - 1);
+      const g2 = gap + Math.min(Math.max(0, W - 20 - used) / (r.length + 1), W * 0.03);
+      let x = (W - (d3.sum(widths) + g2 * (r.length - 1))) / 2;
+      r.forEach((i, k) => {
+        pos[i] = { cx: x + widths[k] / 2, cy: y + maxR, R: s * items[i].q };
+        x += widths[k] + g2;
+      });
+      y += rowH[ri] + rowGap;
+    });
+    return pos;
+  }
+
+  // anim true fades the circles in one by one. backFrom names the family coming back from the open
+  // view. Its circle shrinks from the centre to its place while the others fade in.
+  function drawTop(anim, backFrom) {
+    view = null;
+    hideTip();
+    buildLegend();
+    gFull.interrupt().selectAll("*").remove();
+    gA = gT = gC = null;
+    gTop.interrupt().attr("opacity", 1).selectAll("*").remove();
+    document.getElementById("back").hidden = true;
+    document.getElementById("hint").hidden = false;
+    // The legend only shows in the open view. Its row keeps its height, so the plot does not
+    // change size between the views and the grow move lands exactly.
+    document.getElementById("container2").style.visibility = "hidden";
+    vizContainer.setAttribute("aria-label", `Family trees of models on Hugging Face built on the ${FAMS.length} biggest base model families, sized by downloads in 2026. Each circle shows a family's top 20 base models and the models built on them.`);
+    const { W, H } = setSvgSize();
+    const phone = W < PHONE;
+    const fs = Math.max(12, Math.min(16, W / 80));
+    const vfs = fs * 0.88;
+    CMIN = phone ? 21 : Math.max(23, Math.min(30, W / 42));
+    const roots = FAMS.map(fd => partitionTop(fd.id));
+    const vmax = d3.max(roots, r => r.value) || 1;
+    const items = FAMS.map((fd, i) => {
+      // One label under the circle, "68% (3,756 M)". Millions with a thousands comma.
+      const share = pct(fd.tot, ALL), val = ` (${fmt(Math.round(fd.tot / 1e6))} M)`;
+      const lw = Math.max(measureText(share, fs, 700) + measureText(val, vfs, 400), 2 * CMIN + 8) + (phone ? 6 : 12);
+      return { q: Math.sqrt(roots[i].value / vmax), lw, val, share };
+    });
+    const pos = topLayout(W, H, items, fs);
+    FAMS.forEach((fd, k) => {
+      const f = fd.id, c = famColor(f), root = roots[k], { cx, cy, R } = pos[k];
+      const col = colorFn(c);
+      const g = gTop.append("g").attr("class", "fam").attr("data-fam", f);
+      // A hairline marks the circle's edge, so the share and total sit on something visible.
+      g.append("circle").attr("class", "bgd").attr("fill", "transparent").attr("stroke", "#e3e6eb").attr("stroke-width", 1)
+        .on("pointerenter pointermove", e => { if (e.pointerType === "mouse" && !busy) showTip(e, famTip(fd)); })
+        .on("pointerleave", hideTip);
+      g.selectAll("path.ring").data(ringNodes(root)).join("path").attr("class", "ring")
+        .attr("fill", col).attr("stroke", "#fff")
+        .on("pointerenter pointermove", (e, d) => {
+          if (e.pointerType !== "mouse" || busy) return;
+          if (d.depth === 1 && d.data.id === "rest") { hideTip(); return; }
+          showTip(e, nodeTip(d, f, fd.tot));
+        })
+        .on("pointerleave", hideTip);
+      g.append("circle").attr("class", "core").attr("fill", c)
+        .on("pointerenter pointermove", e => { if (e.pointerType === "mouse" && !busy) showTip(e, famTip(fd)); })
+        .on("pointerleave", hideTip);
+      placeRings(g, R, cx, cy);
+      // Logo and name in the centre, as in the open view. Share and total under the circle.
+      centreLabel(g, f, ringStyle(R).rad[1] - 1);
+      const lab = g.append("g").attr("class", "lb");
+      const t = lab.append("text").attr("y", R + 7 + fs * 0.9).attr("text-anchor", "middle");
+      t.append("tspan").attr("class", "fam-share").attr("font-size", fs).text(items[k].share);
+      t.append("tspan").attr("class", "fam-val").attr("font-size", vfs).text(items[k].val);
+      lab.on("pointerenter pointermove", e => { if (e.pointerType === "mouse") showTip(e, famTip(fd)); }).on("pointerleave", hideTip);
+      g.on("click", () => openFamily(f, g, cx, cy, R));
+      if (backFrom) {
+        if (f === backFrom) {
+          const Rf = Math.min(W, H) / 2 - 6;
+          busy = true;
+          const labels = g.raise().selectAll(".lb, .cl").attr("opacity", 0);
+          placeRings(g, Rf, W / 2, H / 2);
+          g.transition("move").duration(MOVE_MS).ease(d3.easeCubicInOut)
+            .tween("rings", () => t => placeRings(g, Rf + (R - Rf) * t, W / 2 + (cx - W / 2) * t, H / 2 + (cy - H / 2) * t))
+            .on("end", () => { busy = false; placeRings(g, R, cx, cy); })
+            .on("interrupt", () => { busy = false; });
+          labels.transition().delay(MOVE_MS * 0.75).duration(300).attr("opacity", 1);
+        } else {
+          g.attr("opacity", 0).transition().delay(MOVE_MS * 0.4).duration(MOVE_MS * 0.6).attr("opacity", 1);
+        }
+      } else if (anim) {
+        g.attr("opacity", 0).attr("transform", `translate(${cx},${cy}) scale(0.85)`)
+          .transition().delay(k * 90).duration(550).ease(d3.easeCubicOut)
+          .attr("opacity", 1).attr("transform", `translate(${cx},${cy})`);
+      }
+    });
+  }
+
+  function openFamily(f, g, cx, cy, R) {
+    if (busy || view) return;
+    hideTip();
+    const { W, H } = size();
+    const Rf = Math.min(W, H) / 2 - 6;
+    if (!ANIMATE) { drawFull(f, false); return; }
+    busy = true;
+    // Grow by redrawing the rings at each step, so lines stay thin and sharp.
+    gTop.selectAll(".fam").filter(function () { return this !== g.node(); }).transition().duration(MOVE_MS * 0.45).attr("opacity", 0);
+    g.selectAll(".lb, .cl").transition().duration(200).attr("opacity", 0);
+    g.select("circle.bgd").transition().duration(MOVE_MS * 0.5).attr("opacity", 0);
+    g.raise().transition("move").duration(MOVE_MS).ease(d3.easeCubicInOut)
+      .tween("rings", () => t => placeRings(g, R + (Rf - R) * t, cx + (W / 2 - cx) * t, cy + (H / 2 - cy) * t))
+      .on("end", () => { busy = false; drawFull(f, true); })
+      .on("interrupt", () => { busy = false; });
+  }
+
+  function goBack() {
+    if (!view || busy) return;
+    hideTip();
+    if (!ANIMATE) { drawTop(false); return; }
+    const f = view;
+    busy = true;
+    // Fade only the labels and the centre text. The rings stay and shrink back in drawTop.
+    gT.transition().duration(200).attr("opacity", 0);
+    gC.selectAll("text, image, rect").transition().duration(200).attr("opacity", 0)
+      .end().catch(() => {}).then(() => { busy = false; drawTop(false, f); });
+  }
+
+  function drawFull(f, anim) {
+    view = f;
+    hideTip();
+    buildLegend(f);
+    gTop.interrupt().selectAll("*").remove();
+    gFull.interrupt().attr("opacity", 1).selectAll("*").remove();
+    document.getElementById("back").hidden = false;
+    document.getElementById("hint").hidden = true;
+    document.getElementById("container2").style.visibility = "visible";
+    const fd = FAMS.find(d => d.id === f);
+    const T0 = M.families[f], c = famColor(f);
+    const famTotal = fd ? fd.tot : T0.v;
+    vizContainer.setAttribute("aria-label", `Family tree of models on Hugging Face built on ${f}, its top 20 base models and the models built on them, sized by downloads in 2026.`);
+    const { W, H } = setSvgSize();
+    const R = Math.min(W, H) / 2 - 6;
+    const st = ringStyle(R), rad = st.rad;
+    gA = gFull.append("g").attr("transform", `translate(${W / 2},${H / 2})`);
+    gT = gFull.append("g").attr("transform", `translate(${W / 2},${H / 2})`).attr("pointer-events", "none");
+    gC = gFull.append("g").attr("transform", `translate(${W / 2},${H / 2})`);
+    const root = partitionTop(f);
+    root.each(d => { d.key = d.depth === 0 ? "c" : d.parent.key + "/" + d.data.id; });
+    const col = colorFn(c);
+    const ro = d => d.depth === 1 && d.data.id === "rest" ? rad[5] : rad[Math.min(5, d.depth + 1)];
+    const arc = ringArc(R);
+    const nodes = ringNodes(root);
+    const EL = new Map(), HOV = new Set();
+    const clear = () => { HOV.forEach(el => el.classList.remove("hl")); HOV.clear(); };
+    const hi = d => {
+      clear();
+      d.ancestors().concat(d.descendants()).forEach(x => (EL.get(x.key) || []).forEach(el => { el.classList.add("hl"); HOV.add(el); }));
+      gA.classed("hov", true); gT.classed("hov", true);
+    };
+    const lo = () => { clear(); gA.classed("hov", false); gT.classed("hov", false); hideTip(); };
+    gA.selectAll("path").data(nodes, d => d.key).join("path")
+      .attr("d", arc).attr("fill", col).attr("stroke", "#fff").attr("stroke-width", st.sw)
+      .on("pointerenter", (e, d) => { if (e.pointerType === "mouse") hi(d); })
+      .on("pointermove", (e, d) => { if (e.pointerType === "mouse") showTip(e, nodeTip(d, f, famTotal)); })
+      .on("pointerleave", e => { if (e.pointerType === "mouse") lo(); })
+      .on("click", (e, d) => { if (lastPointerType !== "mouse") { e.stopPropagation(); hi(d); showTip(e, nodeTip(d, f, famTotal)); } })
+      .each(function (d) { EL.set(d.key, [this]); });
+    const base1 = Math.max(10, Math.min(14, R / 26)), base2 = base1 * 0.875;
+    const lab = d => {
+      if (d.data.id === "rest" && d.depth > 1) return "";
+      const mid = (rad[d.depth] + ro(d)) / 2, len = ro(d) - rad[d.depth] - 10;
+      const base = d.depth === 1 ? base1 : base2;
+      const s = d.data.id === "rest" ? `Other base models (${fmt(d.data.n || 0)}) / ${F(d.value)}` : short(d.data.id);
+      const fit = q => Math.min(s.length, Math.floor(len / (q * 0.56)));
+      let fsz = Math.min(base, (d.x1 - d.x0) * (mid - fit(base) * base * 0.56 / 2) / 1.45);
+      if (fsz < (d.depth === 1 ? 8.5 : 7.5)) return "";
+      const n = fit(fsz);
+      if (n < 4) return "";
+      d.fs = fsz;
+      return s.length > n ? s.slice(0, n - 1) + "…" : s;
+    };
+    const pos = d => {
+      const a = (d.x0 + d.x1) / 2, r = (rad[d.depth] + ro(d)) / 2;
+      let rot = a * 180 / Math.PI - 90;
+      if (rot > 90) rot -= 180;
+      return `translate(${Math.sin(a) * r},${-Math.cos(a) * r}) rotate(${rot})`;
+    };
+    gT.selectAll("text").data(nodes, d => d.key).join("text")
+      .attr("text-anchor", "middle").attr("dy", ".35em").attr("transform", pos)
+      .text(lab).attr("fill", d => inkOn(col(d))).attr("font-size", d => d.fs || 0)
+      .attr("font-weight", d => d.depth < 2 ? 600 : 400)
+      .each(function (d) { const e = EL.get(d.key); if (e) e.push(this); });
+    const cr = Math.max(0, rad[1] - 1);
+    const core = gC.append("g").attr("class", "core-btn").attr("role", "button").attr("aria-label", "Back to all families");
+    core.append("circle").attr("r", cr).attr("fill", c);
+    const nfs = Math.max(11, Math.min(16, cr / 3.4)), tfs = nfs * 0.78;
+    if (cr >= 40 && LOGO[f]) {
+      const bs = Math.round(cr * 0.44);
+      core.append("rect").attr("x", -bs / 2 - 2).attr("y", -cr * 0.72 - 2).attr("width", bs + 4).attr("height", bs + 4).attr("rx", 3).attr("fill", "#fff");
+      core.append("image").attr("href", "./icons/" + LOGO[f]).attr("x", -bs / 2).attr("y", -cr * 0.72)
+        .attr("width", bs).attr("height", bs).attr("preserveAspectRatio", "xMidYMid slice");
+      core.append("text").attr("text-anchor", "middle").attr("y", cr * 0.12).attr("dy", ".35em").attr("fill", "#fff")
+        .attr("font-weight", 700).attr("font-size", nfs).text(f);
+      core.append("text").attr("text-anchor", "middle").attr("y", cr * 0.12 + nfs * 1.15).attr("dy", ".35em").attr("fill", "#fff")
+        .attr("font-size", tfs).text(F(famTotal));
+    } else {
+      const fs2 = Math.max(9, Math.min(nfs, cr / 2.6));
+      core.append("text").attr("text-anchor", "middle").attr("y", -fs2 * 0.1).attr("fill", "#fff")
+        .attr("font-weight", 700).attr("font-size", fs2).text(f);
+      core.append("text").attr("text-anchor", "middle").attr("y", fs2 * 1.05).attr("fill", "#fff")
+        .attr("font-size", fs2 * 0.85).text(F(famTotal));
+    }
+    core.on("pointerenter pointermove", e => { if (e.pointerType === "mouse" && fd) showTip(e, famTip(fd)); })
+      .on("pointerleave", hideTip)
+      .on("click", e => { e.stopPropagation(); goBack(); });
+    // The rings match the grown circle exactly, so only the labels and the centre text fade in.
+    if (anim) {
+      gT.attr("opacity", 0).transition().duration(350).attr("opacity", 1);
+      gC.selectAll("text, image, rect").attr("opacity", 0).transition().duration(350).attr("opacity", 1);
+    }
+  }
+
+  let frame = null;
+  function onResize() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      if (!svg || busy) return;
+      const { W, H } = size();
+      if (W === lastSize.W && H === lastSize.H) return;
+      if (view) drawFull(view, false); else drawTop(false);
+    });
+  }
+
+  d3.json(DATA_URL).then(raw => {
+    M = raw && raw.m && (raw.m.dl || raw.m[Object.keys(raw.m)[0]]);
+    if (!M || !M.families) throw new Error("no families in " + DATA_URL);
+    const ov = new Map((M.overview || []).map(o => [o.id, o.v]));
+    FAMS = Object.keys(M.families).filter(f => M.families[f] && (M.families[f].children || []).length)
+      .map(f => ({ id: f, tot: ov.has(f) ? ov.get(f) : M.families[f].v }))
+      .sort((a, b) => b.tot - a.tot);
+    if (!FAMS.length) throw new Error("no families in " + DATA_URL);
+    const fams = new Set(FAMS.map(d => d.id));
+    ov.forEach((v, k) => fams.add(k));
+    NFAM = fams.size;
+    ALL = (M.overview && M.overview.length ? d3.sum(M.overview, d => d.v) : 0) + d3.sum(FAMS.filter(d => !ov.has(d.id)), d => d.tot);
+    svg = d3.select(vizContainer).append("svg");
+    gTop = svg.append("g");
+    gFull = svg.append("g");
+    svg.on("click", () => { if (lastPointerType !== "mouse") hideTip(); });
+    document.getElementById("back").addEventListener("click", goBack);
+    document.addEventListener("keydown", e => { if (e.key === "Escape") goBack(); });
+    drawTop(ANIMATE);
+    window.addEventListener("resize", onResize);
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(onResize).observe(vizContainer);
+  }).catch(err => {
+    vizContainer.innerHTML = `<div class="error-message">The chart could not be drawn. ${err.message}</div>`;
+  });
+})();
+</script>
+</body>
+</html>
