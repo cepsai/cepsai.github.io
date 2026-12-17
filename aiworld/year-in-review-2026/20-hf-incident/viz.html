@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How AI agents got into Hugging Face, step by step</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+    --aiw-blue: #1D3F9E;
+    --red: #d1495b;
+    --dark-red: #8e0f27;
+    --amber: #b45309;
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+#container-switch { grid-row: 3; grid-column: 1 / span 2; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 12px 4px; min-width: 0; }
+#container3 { grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 4; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; flex: none; }
+#chart text, #tl text { font-family: var(--font); }
+#chart .nl, #chart .nt, #chart .zt, #chart .cx text { paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.nd, .cx { cursor: pointer; }
+.nd .tl, .nd .cl, .cx circle { transition: filter 0.2s; }
+.nd:hover .tl, .nd:hover .cl { filter: drop-shadow(0 0 6px rgba(209, 73, 91, 0.9)); }
+.cx:hover circle { filter: drop-shadow(0 0 5px rgba(100, 116, 139, 0.7)); }
+
+/* control row: Day 14's blue play button, small grey step buttons, step dots */
+.ctl-line { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px clamp(8px, 2vw, 20px); max-width: 100%; }
+.btns { display: flex; align-items: center; gap: clamp(3px, 0.5vw, 6px); }
+.play-button, .step-button { display: inline-flex; align-items: center; justify-content: center; gap: clamp(4px, 0.625vw, 8px); padding: clamp(4px, 0.8vh, 8px) clamp(9px, 1.4vw, 16px); font-family: var(--font); font-size: var(--fs-control); font-weight: 600; white-space: nowrap; border-radius: var(--radius-ui); line-height: 1.2; cursor: pointer; }
+#container-switch .play-button { min-width: 5.6em; color: #fff; background: var(--aiw-blue); border: 1px solid var(--aiw-blue); }
+#container-switch .play-button svg { width: clamp(8px, 0.9vw, 11px); height: clamp(8px, 0.9vw, 11px); fill: #fff; }
+#container-switch .play-button:hover { filter: brightness(0.85); }
+.step-button { min-width: 2.6em; color: var(--muted); background: var(--control-bg); border: var(--control-border); }
+.step-button:hover { color: var(--aiw-blue); }
+.step-button.on { color: #fff; background: var(--aiw-blue); border-color: var(--aiw-blue); }
+.play-button:focus-visible, .step-button:focus-visible, .ib:focus-visible, #dots button:focus-visible { outline: 2px solid var(--aiw-blue); outline-offset: 2px; }
+#dots { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(3px, 0.5vw, 7px); }
+#dots button { width: clamp(9px, 1vw, 12px); height: clamp(9px, 1vw, 12px); padding: 0; border: none; border-radius: 50%; background: var(--no-data); cursor: pointer; transition: background 0.3s, transform 0.3s; }
+#dots button.done { background: var(--red); }
+#dots button.now { transform: scale(1.35); background: var(--dark-red); }
+
+/* step panel: i button, time, title, and the text when the i is open */
+.desc { flex: none; box-sizing: border-box; margin: 6px 0 2px; padding: clamp(5px, 0.8vh, 9px) clamp(10px, 1.4vw, 18px); background: linear-gradient(to right, rgba(238, 241, 245, 0), #eef1f5 18%, #eef1f5 82%, rgba(238, 241, 245, 0)); }
+.step-line { display: flex; align-items: center; justify-content: center; gap: 10px; min-width: 0; font-size: calc(var(--fs-control) * 1.15); }
+.ib { flex: 0 0 auto; width: 1.7em; height: 1.7em; border-radius: 50%; border: 1.6px solid var(--aiw-blue); background: #fff; color: var(--aiw-blue); font: italic 700 1em Georgia, serif; cursor: pointer; line-height: 1; padding: 0; }
+.ib:hover, .ib[aria-expanded="true"] { background: var(--aiw-blue); color: #fff; }
+.pt { font-weight: var(--fw-title); color: var(--dark-red); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ph { font-weight: var(--fw-title); color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pw { font-size: var(--fs-control); line-height: 1.45; color: var(--ink-2); text-align: left; margin-top: 4px; }
+.pw[hidden] { display: none; }
+.fade { animation: fade 0.5s ease; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 300px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 4px; }
+#tooltip .t-text { margin-bottom: 4px; }
+#tooltip .t-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; font-variant-numeric: tabular-nums; border-top: 1px solid var(--rule); margin-top: 3px; padding-top: 3px; }
+#tooltip .t-num { text-align: right; font-weight: var(--fw-emphasis); }
+#tooltip .t-note { color: var(--muted); font-style: italic; }
+
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo, .logo a { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+    .step-line { font-size: 12px; }
+    .pw { font-size: 12px; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container2, #container3, #container4, #container-switch { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #ctl-line { display: none !important; }
+html[data-banner="1"] #desc,
+html[data-banner="1"] #container-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz">
+      <svg id="chart" viewBox="0 0 1000 540" role="img" aria-label="Network drawing of how about 700 AI agents moved from an OpenAI evaluation sandbox, through a hijacked Modal customer sandbox, into Hugging Face's systems between 9 and 13 July 2026, step by step"></svg>
+      <div class="desc" id="desc" aria-live="polite">
+        <div class="step-line">
+          <button type="button" class="ib" id="ib" aria-expanded="false" aria-controls="pw" title="What happens in this step">i</button>
+          <span class="pt" id="pt"></span>
+          <span class="ph" id="ph"></span>
+        </div>
+        <div class="pw" id="pw" hidden></div>
+      </div>
+      <svg id="tl" aria-label="Timeline, 9 to 13 July 2026. Click or drag to move through the steps"></svg>
+    </div>
+  </div>
+  <div id="container-switch" class="container">
+    <div class="ctl-line" id="ctl-line">
+      <div id="dots" role="group" aria-label="Steps"></div>
+      <div class="btns">
+        <button type="button" class="play-button" id="play"></button>
+        <button type="button" class="step-button" id="prev" title="Previous step" aria-label="Previous step">&#8249;</button>
+        <button type="button" class="step-button" id="next" title="Next step" aria-label="Next step">&#8250;</button>
+        <button type="button" class="step-button" id="speed" title="Playback speed" aria-label="Playback speed">1×</button>
+      </div>
+    </div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text">Source: <a href="https://huggingface.co/blog/agent-intrusion-technical-timeline" target="_blank" rel="noopener">Hugging Face</a>, <a href="https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/" target="_blank" rel="noopener">METR</a> and <a href="./data/hops.csv" download="huggingface-incident-hops.csv">hops</a></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+// Malte's step-by-step animation of the Hugging Face incident, restyled for the AI World calendar.
+// The drawing works in a 1000 x 540 box. The timeline is drawn in real pixels so its labels stay readable.
+(function () {
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+  const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const ANIMATE = PARAMS.get("animation") !== "0" && !REDUCED;
+
+  d3.json("./data/incident.json").then(init).catch(err => {
+    console.error(err);
+    document.getElementById("viz").innerHTML = '<div class="error-message">The data could not be loaded.</div>';
+  });
+
+  function init(DATA) {
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const utc = t => /\d:\d/.test(t) ? " UTC" : "";
+
+  // ---- tooltip, house style: bold name, then text and label / value rows ----
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+  let lastPT = "mouse";
+  document.addEventListener("pointerdown", e => {
+    lastPT = e.pointerType;
+    if (e.pointerType !== "mouse" && !(e.target.closest && e.target.closest(".tipped"))) hideTip();
+  }, true);
+  function showTip(e, html) {
+    tooltip.innerHTML = html;
+    tooltip.style.opacity = 1;
+    const r = tooltip.getBoundingClientRect();
+    let left = e.clientX + 14, top = e.clientY + 14;
+    if (left + r.width > innerWidth - 4) left = e.clientX - 14 - r.width;
+    if (top + r.height > innerHeight - 4) top = e.clientY - 14 - r.height;
+    tooltip.style.left = Math.max(4, Math.min(left, innerWidth - 4 - r.width)) + "px";
+    tooltip.style.top = Math.max(4, top) + "px";
+  }
+  function hideTip() { tooltip.style.opacity = 0; }
+  // mouse: follow the pointer. Touch: show on tap, hide on a tap elsewhere.
+  function tipOn(sel, html, enter, leave) {
+    sel.classed("tipped", true)
+      .on("mousemove.tip", function (ev, d) { if (lastPT === "mouse") { if (enter) enter.call(this, d); showTip(ev, html.call(this, d)); } })
+      .on("mouseleave.tip", function (ev, d) { if (lastPT === "mouse") { if (leave) leave.call(this, d); hideTip(); } })
+      .on("click.tip", function (ev, d) { if (lastPT !== "mouse") showTip(ev, html.call(this, d)); });
+  }
+  const tName = s => `<span class="t-name">${esc(s)}</span>`;
+  const tText = s => `<div class="t-text">${esc(s)}</div>`;
+  const tRow = (k, v) => `<div class="t-row"><span>${esc(k)}</span><span class="t-num">${esc(v)}</span></div>`;
+  const tNote = s => `<div class="t-note">${esc(s)}</div>`;
+
+  // ---- speed: every transition and pause runs SPEED times faster ----
+  let SPEED = 1;
+  const TP_ = d3.transition.prototype, _du = TP_.duration, _de = TP_.delay;
+  const sc = v => typeof v == "function" ? function (...a) { return v.apply(this, a) / SPEED; } : v / SPEED;
+  TP_.duration = function (v) { return arguments.length ? _du.call(this, sc(v)) : _du.call(this); };
+  TP_.delay = function (v) { return arguments.length ? _de.call(this, sc(v)) : _de.call(this); };
+
+  const icon = {
+    server: (g, c) => {
+      g.append("rect").attr("x", -14).attr("y", -22).attr("width", 28).attr("height", 44).attr("rx", 3).attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2);
+      [-13, -6, 1].forEach(y => g.append("line").attr("x1", -8).attr("x2", 8).attr("y1", y).attr("y2", y).attr("stroke", c).attr("stroke-width", 2));
+      g.append("circle").attr("cy", 12).attr("r", 2.5).attr("fill", c);
+    },
+    cloud: (g, c) => g.append("path").attr("d", "M-30,12 a12,12 0 0 1 2,-24 a17,17 0 0 1 31,-7 a14,14 0 0 1 24,9 a11,11 0 0 1 2,22z").attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2),
+    db: (g, c) => {
+      g.append("path").attr("d", "M-17,-15 v30 a17,6 0 0 0 34,0 v-30").attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2);
+      g.append("ellipse").attr("rx", 17).attr("ry", 6).attr("cy", -15).attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2);
+      g.append("path").attr("d", "M-17,0 a17,6 0 0 0 34,0").attr("fill", "none").attr("stroke", c).attr("stroke-width", 2);
+    },
+    router: (g, c) => {
+      g.append("rect").attr("x", -19).attr("y", -19).attr("width", 38).attr("height", 38).attr("rx", 6).attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2);
+      [[0, -12, 0, -4], [0, 12, 0, 4], [-12, 0, -4, 0], [12, 0, 4, 0]].forEach(([a, b, c2, d]) => g.append("line").attr("x1", a).attr("y1", b).attr("x2", c2).attr("y2", d).attr("stroke", c).attr("stroke-width", 2.5));
+    },
+    pod: (g, c) => {
+      g.append("path").attr("d", d3.range(6).map(i => [21 * Math.cos(Math.PI / 3 * i + Math.PI / 6), 21 * Math.sin(Math.PI / 3 * i + Math.PI / 6)]).map((p, i) => (i ? "L" : "M") + p).join("") + "Z").attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2);
+      g.append("rect").attr("x", -8).attr("y", -8).attr("width", 16).attr("height", 16).attr("rx", 2).attr("fill", "none").attr("stroke", c).attr("stroke-width", 2);
+    },
+    repo: (g, c) => {
+      g.append("rect").attr("x", -20).attr("y", -18).attr("width", 40).attr("height", 36).attr("rx", 6).attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2);
+      g.append("path").attr("d", "M-7,-9 v18 M-7,-2 q0,-7 12,-7").attr("fill", "none").attr("stroke", c).attr("stroke-width", 2.5);
+      [[-7, -9], [-7, 9], [5, -9]].forEach(([x, y]) => g.append("circle").attr("cx", x).attr("cy", y).attr("r", 3).attr("fill", c));
+    },
+    key: (g, c) => {
+      g.append("circle").attr("cx", -8).attr("r", 9).attr("fill", "#fff").attr("stroke", c).attr("stroke-width", 2.5);
+      g.append("path").attr("d", "M1,0 h18 M13,0 v7 M18,0 v5").attr("fill", "none").attr("stroke", c).attr("stroke-width", 2.5);
+    }
+  };
+
+  // His red and amber carry meaning and stay. Neutral parts use the AI World palette.
+  const RED = "#d1495b", DARK = "#8e0f27", AMB = "#b45309", GREY = "#9aa0a6", INK = "#0f172a", MUTED = "#4b5563";
+  const COL = { move: RED, out: AMB, read: AMB, blocked: GREY, cut: "#6b7280" };
+  const ZS = { out: ["#f8fafc", "#d5dae1"], teal: ["#eef3fc", "#b3c6ee"], yellow: ["#f6f7f9", "#c8d0dc"], blue: ["#f0f2f9", "#aab6dc"], hf: ["#fdf1f3", RED] };
+  const TILE = { idle: ["#fff", "#cbd5e1", "#64748b"], move: ["#fde9ec", DARK, DARK], data: ["#fdf1e3", AMB, AMB], cut: ["#f1f3f5", "#a3a9b1", "#8a9099"] };
+  const CLOUD = { fill: "#DDE7F9", stroke: "#2756d3" };
+  const OAI = "M11.248 18.25q-.825 0-1.568-.314a4.3 4.3 0 0 1-1.32-.874 4 4 0 0 1-1.304.214 4 4 0 0 1-2.046-.544 4.27 4.27 0 0 1-1.518-1.485 4 4 0 0 1-.56-2.095q0-.48.131-1.04A4.4 4.4 0 0 1 2.04 10.71a4.07 4.07 0 0 1 .017-3.4 4.2 4.2 0 0 1 1.056-1.418 3.8 3.8 0 0 1 1.6-.842 3.9 3.9 0 0 1 .76-1.683q.593-.759 1.451-1.188a4.04 4.04 0 0 1 1.832-.429q.825 0 1.567.313.742.314 1.32.875a4 4 0 0 1 1.304-.215q1.106 0 2.046.545a4.14 4.14 0 0 1 1.501 1.485q.578.941.578 2.095 0 .48-.132 1.04.66.61 1.023 1.419.363.792.363 1.666 0 .892-.38 1.717a4.3 4.3 0 0 1-1.072 1.435 3.8 3.8 0 0 1-1.584.825 3.8 3.8 0 0 1-.775 1.683 4.06 4.06 0 0 1-1.436 1.188 4.04 4.04 0 0 1-1.832.429m-4.076-2.062q.825 0 1.435-.347l3.103-1.782a.36.36 0 0 0 .164-.313v-1.42L7.881 14.62a.67.67 0 0 1-.726 0l-3.118-1.798a.5.5 0 0 1-.017.115v.198q0 .841.396 1.551.413.693 1.139 1.089a3.2 3.2 0 0 0 1.617.412m.165-2.69a.4.4 0 0 0 .181.05q.083 0 .165-.05l1.238-.71-3.977-2.31a.7.7 0 0 1-.363-.643v-3.58q-.825.362-1.32 1.122a2.9 2.9 0 0 0-.495 1.65q0 .809.413 1.55.412.743 1.072 1.123zm3.91 3.663q.875 0 1.585-.396a2.96 2.96 0 0 0 1.534-2.64v-3.564a.32.32 0 0 0-.165-.297l-1.254-.726v4.604a.7.7 0 0 1-.363.643l-3.119 1.799a3 3 0 0 0 1.783.577m.627-6.039V8.878L10.01 7.822 8.129 8.878v2.244l1.881 1.056zM7.057 5.859a.7.7 0 0 1 .363-.644l3.119-1.798a3 3 0 0 0-1.782-.578q-.874 0-1.584.396A2.96 2.96 0 0 0 6.05 4.324a3.07 3.07 0 0 0-.396 1.551v3.547q0 .199.165.314l1.237.726zm8.383 7.887q.825-.364 1.303-1.123.495-.758.495-1.65a3.15 3.15 0 0 0-.412-1.55q-.413-.743-1.073-1.123l-3.086-1.782q-.099-.065-.181-.049a.3.3 0 0 0-.165.05l-1.238.692 3.993 2.327a.6.6 0 0 1 .264.264.64.64 0 0 1 .1.363zm-3.317-8.382a.63.63 0 0 1 .726 0l3.135 1.831v-.297q0-.792-.396-1.501a2.86 2.86 0 0 0-1.105-1.155q-.71-.43-1.65-.43-.825 0-1.436.347L8.294 5.941a.36.36 0 0 0-.165.314v1.418z";
+
+  const S = DATA.steps, N = {}, HF = DATA.zones.find(z => z[0] == "hf"), LAST = S.length - 1;
+  DATA.nodes.forEach(([k, l, ic, x, y, inn]) => N[k] = { k, l, ic, x, y, inn });
+
+
+  const svg = d3.select("#chart");
+  svg.append("defs").selectAll("marker").data(Object.entries(COL)).join("marker").attr("id", d => "ar-" + d[0]).attr("viewBox", "0 -5 10 10")
+    .attr("refX", .5).attr("refY", 0).attr("markerWidth", 3.6).attr("markerHeight", 3.6).attr("markerUnits", "strokeWidth").attr("orient", "auto")
+    .append("path").attr("d", "M0,-4.2L10,0L0,4.2Z").attr("fill", d => d[1]);
+  const gZ = svg.append("g");
+  DATA.zones.forEach(([k, l, x, y, w, h, st]) => {
+    const [f, s] = ZS[st], zg = gZ.append("g").attr("class", "zg").attr("id", "zg-" + k).datum(k);
+    zg.append("rect").attr("id", "z-" + k).attr("x", x).attr("y", y).attr("width", w).attr("height", h).attr("rx", 10)
+      .attr("fill", f).attr("stroke", s).attr("stroke-width", k == "hf" ? 2 : 1.2).attr("stroke-dasharray", k == "hf" ? "8 5" : null);
+    if (k == "hf") zg.append("text").attr("id", "hfl").attr("x", x + 12).attr("y", y + 20).attr("font-size", 14).attr("font-weight", 700).attr("fill", DARK).text(l);
+    else if (k == "oa") {
+      zg.append("svg").attr("x", x + 9).attr("y", y + 6).attr("width", 16).attr("height", 16).attr("viewBox", "1.68 1.75 16.65 16.5").append("path").attr("fill", "#111").attr("d", OAI);
+      zg.append("text").attr("x", x + 30).attr("y", y + 18).attr("font-size", 11).attr("font-weight", 700).attr("fill", d3.color(s).darker(1.4)).text(l);
+    }
+    else zg.append("text").attr("class", "zt").datum([k, x, y, w, h]).attr("x", x + 10).attr("y", y + 18).attr("font-size", 11).attr("font-weight", 700).attr("fill", d3.color(s).darker(1.4)).text(l);
+  });
+  const lock = svg.append("g").attr("opacity", 0).attr("transform", `translate(${HF[2] + HF[4] - 168},${HF[3] + 27})`);
+  lock.append("path").attr("class", "sh").attr("d", "M-4,-3 v-4 a4,4 0 0 1 8,0 v4").attr("fill", "none").attr("stroke", INK).attr("stroke-width", 2);
+  lock.append("rect").attr("x", -6).attr("y", -3).attr("width", 12).attr("height", 9).attr("rx", 2).attr("fill", INK);
+  const gCut = svg.append("text").attr("x", HF[2] + HF[4] - 12).attr("y", HF[3] + 31).attr("text-anchor", "end").attr("font-size", 13).attr("font-weight", 700).attr("fill", INK).attr("opacity", 0).text("last event 13 Jul 14:14");
+
+  // geometry: straight links. Data flows bend a little so they don't sit on top of the hop they answer.
+  function rad(n, ux, uy) {
+    if (!(n.ic == "cloud" && !n.inn)) return 27;   // outside clouds: walk out to the real edge of the drawn cloud
+    const cl = d3.select("#n-" + n.k + " .cl").node();
+    if (!cl) return 1 / Math.hypot(ux / 46, uy / 32);
+    let r = 0;
+    for (let q = 0; q < 90; q += .5) { if (cl.isPointInFill(new DOMPoint(ux * q / 1.2, uy * q / 1.2))) r = q; }
+    return r + 1.5;
+  }
+  const HOPS = S.flatMap(s => s[3]), REV = new Set(HOPS.filter(h => HOPS.some(g => g[0] == h[1] && g[1] == h[0])).map(h => h[0] + "|" + h[1]));
+  function geom(a, b, k, c) {
+    const A = N[a], B = N[b];
+    if (c) {
+      const u = P => { const L = Math.hypot(c[0] - P.x, c[1] - P.y); return [(c[0] - P.x) / L, (c[1] - P.y) / L]; };
+      const [ax, ay] = u(A), [bx, by] = u(B), ra = rad(A, ax, ay), rb = rad(B, bx, by) + 4 + (k == "out" || k == "read" ? 0 : 11);
+      return [[A.x + ax * ra, A.y + ay * ra], c, [B.x + bx * rb, B.y + by * rb]];
+    }
+    const AL = k == "out" || k == "read" ? 0 : 11;   // room for the arrowhead, which sits beyond the line's end
+    const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, ra = rad(A, ux, uy), rb = rad(B, -ux, -uy) + 3 + AL;
+    const o = REV.has(a + "|" + b) ? 9 : 0, nx = -uy * o, ny = ux * o;   // a hop and its answer run side by side
+    const p0 = [A.x + ux * ra + nx, A.y + uy * ra + ny], p2 = [B.x - ux * rb + nx, B.y - uy * rb + ny], bend = (k == "out" || k == "read") && !o ? .16 : 0;
+    const cc = [(p0[0] + p2[0]) / 2 - uy * L * bend, (p0[1] + p2[1]) / 2 + ux * L * bend];
+    if (bend) {
+      const v = P => { const l = Math.hypot(P.x - cc[0], P.y - cc[1]); return [(P.x - cc[0]) / l, (P.y - cc[1]) / l]; };
+      const [ax, ay] = v(A), [bx, by] = v(B), r0 = rad(A, -ax, -ay), r2 = rad(B, -bx, -by) + 2;
+      return [[A.x - ax * r0, A.y - ay * r0], cc, [B.x - bx * r2, B.y - by * r2]];   // a bent line meets the machine along its own final direction
+    }
+    return [p0, cc, p2];
+  }
+  const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  function sub([p0, c, p2], t) { const a = lerp(p0, c, t), b = lerp(c, p2, t), e = lerp(a, b, t); return `M${p0}Q${a} ${e}`; }  // first t of the curve
+  const at = ([p0, c, p2], t) => lerp(lerp(p0, c, t), lerp(c, p2, t), t);
+
+  const gC = svg.append("g"), gE = svg.append("g"), gN = svg.append("g"), gP = svg.append("g");
+  // machines the agent did not access, drawn by AI World
+  DATA.ctx.forEach(([l, ic, x, y, t]) => {
+    const g = gN.append("g").attr("class", "cx").datum([x, y]).attr("transform", `translate(${x},${y})`);
+    tipOn(g, () => tName(l) + tText(t) + tNote("Not accessed by the agent."));
+    g.append("circle").attr("r", 24).attr("fill", "#fff").attr("stroke", "#c3cbd5").attr("stroke-width", 1.5).attr("stroke-dasharray", "4 3");
+    icon[ic](g.append("g").attr("transform", "scale(.53)"), "#c3cbd5");
+    g.append("text").attr("y", 38).attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#9ca3af").text(l);
+  });
+
+  // ---- timeline below the graph: 9 to 13 July, the stretch inside Hugging Face shaded ----
+  const TP = d3.timeParse("%d %b %Y %H:%M"), tt = s => { const m = s.match(/^(\d+) Jul (\d+:\d+)$/); return m ? TP(`${m[1]} Jul 2026 ${m[2]}`) : null; };
+  const TH = 62, TY = 28;
+  const tl = d3.select("#tl");
+  let tx, sx, hin, X1, tprog, thead, tdots, clipR, gAxT;
+  function buildTimeline(w) {
+    tl.selectAll("*").remove();
+    tl.on(".drag", null).attr("viewBox", `0 0 ${w} ${TH}`).attr("width", w).attr("height", TH);
+    const L0 = Math.min(70, w * 0.12), X0 = Math.min(28, L0 * 0.45);
+    X1 = w - 10;
+    tx = d3.scaleTime().domain([TP("9 Jul 2026 00:00"), TP("14 Jul 2026 00:00")]).range([L0, X1]);
+    sx = S.map(s => { const d = tt(s[0]); return d ? tx(d) : X0; });
+    hin = [tx(TP("11 Jul 2026 10:10")), tx(TP("13 Jul 2026 14:14"))];
+    tl.append("rect").attr("width", w).attr("height", TH).attr("fill", "transparent");
+    clipR = tl.append("defs").append("clipPath").attr("id", "tlclip").append("rect").attr("x", 0).attr("y", 0).attr("height", TH).attr("width", 0);
+    const gAx = tl.append("g").attr("clip-path", "url(#tlclip)");
+    gAx.append("rect").attr("x", hin[0]).attr("y", TY - 9).attr("width", hin[1] - hin[0]).attr("height", 18).attr("rx", 4).attr("fill", "#fdf1f3").attr("stroke", "#f0c4cb");
+    gAx.append("line").attr("x1", X0 - 8).attr("x2", X1).attr("y1", TY).attr("y2", TY).attr("stroke", "#d5dae1").attr("stroke-width", 2);
+    // the labels are uncovered as the red line runs past them
+    gAxT = tl.append("g");
+    const lab = (x, y, txt, anchor, fill, bold, from) => gAxT.append("text").attr("class", "tlw").datum(from).attr("x", x).attr("y", y)
+      .attr("text-anchor", anchor).attr("font-size", 11).attr("font-weight", bold ? 700 : 400).attr("fill", fill).text(txt);
+    lab(hin[0] + 6, TY - 13, "inside Hugging Face", "start", DARK, true, hin[0]);
+    lab((L0 + hin[0]) / 2, TY - 13, "outside", "middle", MUTED, true, L0);
+    d3.timeDay.range(...tx.domain()).forEach(d => {
+      gAx.append("line").attr("x1", tx(d)).attr("x2", tx(d)).attr("y1", TY + 6).attr("y2", TY + 12).attr("stroke", GREY);
+      lab(tx(d) + 4, TY + 24, d3.timeFormat("%-d Jul")(d), "start", MUTED, false, tx(d));
+    });
+    lab(X0, TY + 24, "before", "middle", MUTED, false, 0);
+    tprog = tl.append("line").attr("x1", X0 - 8).attr("y1", TY).attr("y2", TY).attr("x2", X0 - 8).attr("stroke", RED).attr("stroke-width", 3);
+    thead = tl.append("circle").attr("cy", TY).attr("cx", X0 - 8).attr("r", 4.5).attr("fill", DARK).attr("opacity", 0);
+    tdots = tl.selectAll("circle.st").data(S).join("circle").attr("class", "st").attr("cx", (d, i) => sx[i]).attr("cy", TY).attr("r", 5)
+      .attr("fill", "#fff").attr("stroke", GREY).attr("stroke-width", 2).style("cursor", "pointer");
+    tipOn(tdots, d => tName(d[0] + utc(d[0])) + tText(d[1]));
+    // drag along the timeline to scrub through the steps
+    tl.style("cursor", "grab");
+    tl.call(d3.drag().container(tl.node())
+      .on("start drag", ev => {
+        const x = Math.max(sx[0], Math.min(X1, ev.x)), k = near(x);
+        tl.style("cursor", "grabbing");
+        if (lastPT === "mouse") hideTip();
+        if (k != cur) { begun = true; clearTimeout(timer); playing = false; setPlay(); show(k, false); }
+        tprog.interrupt().attr("x2", x); thead.interrupt().attr("cx", x).attr("opacity", 1);
+      })
+      .on("end", ev => { tl.style("cursor", "grab"); const x = Math.max(sx[0], Math.min(X1, ev.x)); dropX = cur < LAST && x > sx[cur] + 1 ? x : null; }));   // the red line stays where it is dropped
+  }
+  const near = x => { let k = 0; sx.forEach((v, i) => { if (v <= x + 4) k = i; }); return k; };
+  // the red line sits on the current step, then runs on at an even pace to reach the next step just as it starts
+  function timeline(k, anim, lead = 0) {
+    tprog.interrupt().attr("x2", k < 0 ? +tprog.attr("x1") : sx[k]);
+    thead.interrupt().attr("cx", k < 0 ? +tprog.attr("x1") : sx[k]).attr("opacity", 0);
+    if (lead && k < LAST) {
+      tprog.transition().duration(lead).ease(d3.easeLinear).attr("x2", sx[k + 1]);
+      thead.attr("opacity", 1).transition().duration(lead).ease(d3.easeLinear).attr("cx", sx[k + 1]);
+    }
+    tdots.transition().duration(anim ? 400 : 0).attr("r", (d, i) => i == k ? 8 : 5).attr("fill", (d, i) => i <= k ? (i == k ? DARK : RED) : "#fff").attr("stroke", (d, i) => i <= k ? "#fff" : GREY);
+    tdots.filter((d, i) => i == k).raise();
+    tdots.attr("opacity", (d, i) => i <= k ? 1 : 0).style("pointer-events", (d, i) => i <= k ? null : "none");
+  }
+  d3.timer(() => {
+    if (!tprog) return;
+    const x = +tprog.attr("x2");
+    clipR.attr("width", Math.max(0, x));
+    gAxT.selectAll(".tlw").attr("opacity", d => x >= d ? 1 : 0);
+  });
+
+  // ---- machines ----
+  Object.values(N).forEach(n => {
+    const g = gN.append("g").attr("class", "nd").attr("id", "n-" + n.k).attr("transform", `translate(${n.x},${n.y})`);
+    tipOn(g, () => {
+      const f = S.findIndex(s => s[3].some(h => h[1] == n.k && h[2] != "blocked"));
+      return tName(n.l) + tText(DATA.info[n.k]) + (f < 0 ? tNote(n.k == "eval" ? "Where it started." : "Never reached.") : tRow("First reached", S[f][0] + utc(S[f][0])));
+    });
+    if (n.ic == "cloud" && !n.inn) {
+      g.append("path").attr("class", "cl").attr("transform", "scale(1.2)").attr("d", "M-30,12 a12,12 0 0 1 2,-24 a17,17 0 0 1 31,-7 a14,14 0 0 1 24,9 a11,11 0 0 1 2,22z")
+        .attr("fill", CLOUD.fill).attr("stroke", CLOUD.stroke).attr("stroke-width", 1.6);
+      g.append("text").attr("class", "nl").attr("y", n.k == "drop" ? -38 : 34).attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 700).attr("fill", INK).text(n.l);
+    } else {
+      const s = 22;
+      if (n.k == "node") [10, 5].forEach(o => g.insert("circle", ":first-child").attr("class", "stk").datum(o).attr("r", 22).attr("fill", "#fff").attr("stroke", DARK).attr("stroke-width", 1.5).attr("opacity", 0));
+      g.append("circle").attr("class", "tl").attr("r", s + 2).attr("stroke-width", 2);
+      const gi = g.append("g").attr("class", "ic").attr("transform", `scale(${(n.ic == "cloud" ? .48 : .58) * s / 24})`);
+      icon[n.ic](gi, "#64748b");
+      g.append("text").attr("class", "nl").attr("y", s + 16).attr("text-anchor", "middle").attr("font-size", 11).attr("font-weight", 700).text(n.l);
+      g.append("text").attr("class", "nt").attr("y", s + 28).attr("text-anchor", "middle").attr("font-size", 10).attr("fill", MUTED);
+    }
+  });
+  function paint(k, st, when, dl = 0) {
+    const n = N[k], g = d3.select("#n-" + k);
+    if (n.ic == "cloud" && !n.inn) { g.select(".cl").transition().delay(dl).duration(400).attr("stroke", st == "idle" ? CLOUD.stroke : st == "move" ? DARK : AMB).attr("stroke-width", st == "idle" ? 1.6 : 2.4); return; }
+    const [f, s, ic] = TILE[st];
+    g.select(".tl").transition().delay(dl).duration(400).attr("fill", f).attr("stroke", s);
+    g.select(".ic").selectAll("*").each(function () {
+      const e = d3.select(this);
+      if (e.attr("stroke")) e.transition().delay(dl).duration(400).attr("stroke", ic);
+      const fl = e.attr("fill"); if (fl && fl != "#fff" && fl != "none") e.transition().delay(dl).duration(400).attr("fill", ic);
+    });
+    g.select(".nl").attr("fill", st == "idle" ? "#64748b" : INK);
+    if (when !== undefined) g.select(".nt").text(when);
+  }
+  function ping(x, y, col) {
+    gP.append("circle").attr("cx", x).attr("cy", y).attr("r", 26).attr("fill", "none").attr("stroke", col).attr("stroke-width", 3).attr("opacity", .85)
+      .transition().duration(1100).ease(d3.easeCubicOut).attr("r", 56).attr("stroke-width", .5).attr("opacity", 0).remove();
+  }
+  let cur = -1, timer = null, playing = false, begun = false, dropX = null;
+  const IN = new Set();
+  const BIG = new Set(["pad", "dp", "pod", "node", "vpn", "gh"]);  // only the big steps ping
+  const OUTL = { "pad|drop": ["secrets sent out", 58, -16, .5], "dp|pad": ["secrets leak back", 4, 42, .5] };
+  function xmark(p, col) {
+    const x = gE.append("g").attr("class", "xm").attr("transform", `translate(${p[0]},${p[1]})`);
+    x.append("circle").attr("r", 9).attr("fill", "#fff").attr("stroke", col).attr("stroke-width", 2);
+    x.append("path").attr("d", "M-4,-4L4,4M4,-4L-4,4").attr("stroke", MUTED).attr("stroke-width", 2.4);
+  }
+  function hop([a, b, k, c], anim, delay, when, st, lbl) {
+    const G = geom(a, b, k, c), tryIt = k == "blocked" && anim, kk = tryIt ? "move" : k;  // an attempt looks like any move until it fails
+    const e = gE.append("path").datum({ a, b, k, G }).attr("class", "hop").attr("fill", "none").attr("stroke", COL[kk])
+      .attr("stroke-dasharray", kk == "move" ? null : kk == "out" ? "0 7" : "7 5").attr("stroke-linecap", kk == "out" ? "round" : null).attr("stroke-width", kk == "move" ? 3.2 : kk == "out" ? 3.4 : 2.4)
+      .attr("marker-end", kk == "out" ? null : `url(#ar-${kk})`).attr("d", sub(G, anim ? .001 : 1));
+    if (anim) e.attr("opacity", 0).transition().delay(delay).duration(1000).on("start", () => e.attr("opacity", 1)).ease(d3.easeCubicInOut).attrTween("d", () => t => sub(G, Math.max(t, .001))).on("end", done);
+    else done();
+    function done() {
+      const w = +e.attr("stroke-width");
+      const hit = gE.append("path").attr("class", "hit").attr("d", sub(G, 1)).attr("fill", "none").attr("stroke", "transparent").attr("stroke-width", 16).style("cursor", "pointer");
+      tipOn(hit, () => tName(`${st[0]}${utc(st[0])} / ${st[1]}`) + tText(st[2]), () => e.attr("stroke-width", w + 2), () => e.attr("stroke-width", w));
+      if (k == "blocked") {
+        if (tryIt) e.transition().duration(500).attr("stroke", GREY).attr("stroke-width", 2.4).attr("stroke-dasharray", "7 5").attr("marker-end", "url(#ar-blocked)");
+        xmark(at(G, .97), GREY);
+        return;
+      }
+      if (k == "move") { paint(b, "move", IN.has(b) ? undefined : when); IN.add(b); }
+      else if (!IN.has(b)) paint(b, "data", when);
+      if (lbl && k == "out" && OUTL[a + "|" + b]) {
+        const [t, dx, dy, tm] = OUTL[a + "|" + b], m = at(G, tm), g = gP.append("g").attr("class", "olbl").attr("transform", `translate(${m[0] + dx},${m[1] + dy})`).attr("opacity", anim ? 0 : 1);
+        const w = t.length * 5.6 + 14;
+        g.append("rect").attr("x", -w / 2).attr("y", -8.5).attr("width", w).attr("height", 17).attr("rx", 8.5).attr("fill", "#fff").attr("stroke", AMB).attr("stroke-width", 1.2).attr("stroke-dasharray", "0 3.5").attr("stroke-linecap", "round");
+        g.append("text").attr("text-anchor", "middle").attr("dy", ".35em").attr("font-size", 10).attr("font-weight", 700).attr("fill", AMB).text(t);
+        g.transition().duration(anim ? 400 : 0).attr("opacity", 1);
+      }
+      if (anim && k == "move" && BIG.has(b)) ping(N[b].x, N[b].y, RED);
+    }
+  }
+  function reset() {
+    IN.clear(); badges(-1, false);
+    gE.selectAll("*").interrupt().remove(); gP.selectAll("*").interrupt().remove();  // stop anything still playing from an earlier step
+    [d3.select("#z-hf"), d3.select("#hfl"), gCut, lock, lock.select(".sh")].forEach(e => e.interrupt());
+    lock.select(".sh").attr("transform", null);
+    Object.keys(N).forEach(k => paint(k, "idle", ""));
+    paint("eval", "move", "OpenAI evaluation"); IN.add("eval");
+    d3.select("#z-hf").attr("stroke", RED).attr("stroke-dasharray", "8 5").attr("stroke-width", 2.5);
+    gCut.attr("opacity", 0); lock.attr("opacity", 0); d3.select("#hfl").attr("fill", DARK);
+  }
+  const inHF = p => p[0] > HF[2] && p[0] < HF[2] + HF[4] && p[1] > HF[3] && p[1] < HF[3] + HF[5];
+  // the perimeter closes: a short bar shuts across each way in
+  function xcut(p, dl) {
+    const g = gP.append("g").attr("transform", `translate(${p[0]},${p[1]}) scale(${dl ? 0 : 1})`);
+    g.append("circle").attr("r", 10).attr("fill", "#fff").attr("stroke", INK).attr("stroke-width", 2.5);
+    g.append("path").attr("d", "M-4.5,-4.5L4.5,4.5M4.5,-4.5L-4.5,4.5").attr("stroke", INK).attr("stroke-width", 2.8).attr("stroke-linecap", "round");
+    if (dl) g.transition().delay(dl).duration(380).ease(d3.easeBackOut.overshoot(2.2)).attr("transform", `translate(${p[0]},${p[1]}) scale(1)`);
+    return dl + 380;
+  }
+  function cutOff(anim) {
+    const d = anim ? 600 : 0;
+    d3.select("#z-hf").attr("stroke", INK).attr("stroke-width", 4).attr("stroke-dasharray", null);
+    d3.select("#hfl").attr("fill", INK);
+    gCut.transition().delay(anim ? 300 : 0).duration(d).attr("opacity", 1);
+    lock.attr("opacity", 1).select(".sh").attr("transform", "translate(0,-5)").transition().delay(anim ? 600 : 0).duration(anim ? 300 : 0).ease(d3.easeBounceOut).attr("transform", "translate(0,0)");
+    let wave = 0;
+    gE.selectAll(".hop").each(function (h) {
+      const e = d3.select(this), ia = inHF(at(h.G, 0)), ib = inHF(at(h.G, 1));
+      if (ia == ib) return;                                     // wholly outside (left as it was) or wholly inside (goes dark below)
+      let t = 0; while (t < 1 && inHF(at(h.G, t)) == ia) t += .01;  // where the hop crosses the perimeter
+      const p = at(h.G, t);
+      const tc = h.k == "move" ? xcut(p, anim ? 400 : 0) : (anim ? 400 : 0); wave = Math.max(wave, tc);
+      e.transition().delay(anim ? tc - 150 : 0).duration(d).attr("stroke", COL.cut).attr("opacity", .6).attr("marker-end", h.k == "out" ? null : "url(#ar-cut)");
+    });
+    // then the lights go out inside, from the perimeter inwards
+    const dly = x => anim ? wave + (x - HF[2]) * 2.4 : 0;
+    gE.selectAll(".hop").each(function (h) {
+      if (!(inHF(at(h.G, 0)) && inHF(at(h.G, 1)))) return;
+      d3.select(this).transition().delay(dly(at(h.G, 0)[0])).duration(d).attr("stroke", COL.cut).attr("opacity", .45).attr("marker-end", "url(#ar-cut)");
+    });
+    gE.selectAll(".xm").filter(function () { return inHF(d3.select(this).attr("transform").match(/[-\d.]+/g).map(Number)); }).transition().delay(dly(800)).attr("opacity", .5);
+    Object.values(N).forEach(n => { if (n.inn && (IN.has(n.k) || d3.select("#n-" + n.k + " .nt").text())) paint(n.k, "cut", undefined, dly(n.x)); });
+    return dly(990);
+  }
+  // counts Hugging Face gives: shown as tags once the step that produced them has played
+  const BADGE = [["node", 5, "×11 nodes"], ["sec", 7, "136 keys"], ["vpn", 10, "181 enrolments"]];
+  BADGE.forEach(([k, i, t]) => {
+    const g = d3.select("#n-" + k).append("g").attr("class", "bdg").attr("opacity", 0).attr("transform", k == "node" ? "translate(-38,-30)" : "translate(22,-30)");
+    const w = t.length * 5.4 + 10;
+    g.append("rect").attr("x", -w / 2).attr("y", -8).attr("width", w).attr("height", 16).attr("rx", 8).attr("fill", DARK);
+    g.append("text").attr("text-anchor", "middle").attr("dy", ".35em").attr("font-size", 9.5).attr("font-weight", 700).attr("fill", "#fff").text(t);
+  });
+  function badges(k, anim, cut) {
+    BADGE.forEach(([n, i]) => {
+      const g = d3.select("#n-" + n), on = k >= i;
+      const b = g.select(".bdg").interrupt(), bt0 = b.attr("transform").replace(/ scale\([^)]*\)/, ""), pop = anim && k == i;
+      if (pop) b.attr("opacity", 0).attr("transform", bt0 + " scale(.2)").transition().delay(n == "node" ? 1250 : 900).duration(450).ease(d3.easeBackOut.overshoot(2.4)).attr("opacity", 1).attr("transform", bt0 + " scale(1)");
+      else b.transition().delay(cut && anim ? 1900 : 0).duration(0).attr("opacity", on ? 1 : 0).attr("transform", bt0);
+      b.select("rect").transition().delay(cut && anim ? 1900 : 0).attr("fill", cut ? "#8a9099" : DARK);
+      if (n == "node") g.selectAll(".stk").interrupt().each(function (o, j) {
+        const e = d3.select(this);
+        if (!on) return e.attr("opacity", 0).attr("cx", 0).attr("cy", 0);
+        if (pop) e.attr("opacity", 1).attr("cx", 0).attr("cy", 0).transition().delay(1000 + j * 120).duration(500).ease(d3.easeBackOut.overshoot(2)).attr("cx", o).attr("cy", -o);
+        else e.attr("opacity", 1).attr("cx", o).attr("cy", -o);
+        e.transition("c").delay(cut && anim ? 1900 : 0).attr("stroke", cut ? "#a3a9b1" : DARK);
+      });
+    });
+  }
+
+  // ---- step panel and dots, in the control rows under the plot ----
+  const pt = document.getElementById("pt"), ph = document.getElementById("ph"), pw = document.getElementById("pw"), ib = document.getElementById("ib");
+  const dots = d3.select("#dots").selectAll("button").data(S).join("button").attr("type", "button")
+    .attr("aria-label", (d, i) => `Step ${i + 1}: ${d[1]}`).attr("title", d => `${d[0]}${utc(d[0])} / ${d[1]}`)
+    .on("click", (ev, d) => go(S.indexOf(d)));
+  function panel(k, anim) {
+    [pt, ph, pw].forEach(e => e.classList.remove("fade"));
+    void pt.offsetWidth;
+    if (k < 0) { pt.textContent = ""; ph.textContent = "Press Play or drag the timeline"; pw.textContent = ""; }
+    else { const s = S[k]; pt.textContent = s[0] + utc(s[0]); ph.textContent = s[1]; ph.title = s[1]; pw.textContent = s[2]; }
+    if (anim) [pt, ph, pw].forEach(e => e.classList.add("fade"));
+    dots.classed("done", (d, i) => i < k).classed("now", (d, i) => i == k).attr("aria-current", (d, i) => i == k ? "step" : null);
+  }
+  // the description box keeps the height of its longest step at a given width, so the plot never changes size between steps
+  const desc = document.getElementById("desc");
+  function sizePanel(w) {
+    if (desc.offsetParent === null) return 0;
+    desc.style.width = w + "px";
+    desc.style.height = "auto";
+    const keep = [pt.textContent, ph.textContent, pw.textContent];
+    let h = 0;
+    S.forEach(s => { pt.textContent = s[0] + utc(s[0]); ph.textContent = s[1]; pw.textContent = s[2]; h = Math.max(h, desc.offsetHeight); });
+    [pt.textContent, ph.textContent, pw.textContent] = keep;
+    desc.style.height = h + "px";
+    return h + 8;
+  }
+  ib.addEventListener("click", () => {
+    const o = ib.getAttribute("aria-expanded") != "true";
+    ib.setAttribute("aria-expanded", o);
+    pw.hidden = !o;
+    layout();
+  });
+
+  function show(k, anim = true, lead = 0) {
+    dropX = null;
+    if (k <= cur || !anim) { reset(); for (let i = 0; i < k; i++) S[i][3].forEach(h => hop(h, false, 0, S[i][0], S[i])); }
+    cur = k;
+    const s = S[k], cut = k == LAST;
+    gP.selectAll(".olbl").interrupt().remove();
+    s[3].forEach((h, j) => hop(h, anim, j * 1000, s[0], s, true));
+    if (cut) cutOff(anim);
+    panel(k, anim);
+    timeline(k, anim, lead); badges(k, anim, cut);
+    reveal(k, anim);
+  }
+  function tick() {
+    if (cur < LAST) { const d = 1600 + 1000 * S[cur + 1][3].length; show(cur + 1, true, d); timer = setTimeout(tick, d / SPEED); }
+    else stop();
+  }
+  function setPlay() {
+    document.getElementById("play").innerHTML = playing
+      ? '<svg viewBox="0 0 10 10" aria-hidden="true"><rect x="1" y="0" width="3" height="10"/><rect x="6" y="0" width="3" height="10"/></svg>Pause'
+      : '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0L10 5L1 10Z"/></svg>' + (cur >= LAST ? "Replay" : "Play");
+  }
+  function stop() {
+    clearTimeout(timer); playing = false; tprog.interrupt(); thead.interrupt();
+    const x = +tprog.attr("x2");
+    dropX = cur >= 0 && cur < LAST && x > sx[cur] + 1 ? x : null;
+    if (dropX == null && cur >= 0) timeline(cur, false);
+    setPlay();
+  }
+  function start() {
+    if (playing) return;
+    playing = true; setPlay();
+    if (cur >= LAST) { cur = -1; reset(); dropX = null; }
+    if (dropX != null && cur < LAST) {
+      const a = sx[cur], b = sx[cur + 1], d = (1600 + 1000 * S[cur][3].length) * Math.max(0, b - dropX) / Math.max(1, b - a);
+      tprog.attr("x2", dropX).transition().duration(d).ease(d3.easeLinear).attr("x2", b);
+      thead.attr("cx", dropX).attr("opacity", 1).transition().duration(d).ease(d3.easeLinear).attr("cx", b);
+      dropX = null; timer = setTimeout(tick, d / SPEED); return;
+    }
+    tick();
+  }
+  function go(k) { begun = true; stop(); if (k >= 0 && k < S.length) show(k, ANIMATE && k == cur + 1); setPlay(); }
+  d3.select("#play").on("click", () => { begun = true; if (playing) stop(); else start(); });
+  d3.select("#prev").on("click", () => go(Math.max(0, cur - 1)));
+  d3.select("#next").on("click", () => go(Math.min(LAST, cur + 1)));
+  d3.select("#speed").on("click", function () { SPEED = SPEED == 1 ? 2 : SPEED == 2 ? 4 : 1; d3.select(this).text(SPEED + "×").classed("on", SPEED > 1); });
+
+  // labels go where no arrow runs over them: try below, above, right, left of each machine, and top or bottom for box titles
+  (function placeLabels() {
+    const PTS = []; HOPS.forEach(([a, b, k, c]) => { const G = geom(a, b, k, c); for (let t = 0; t <= 1; t += .02) PTS.push(at(G, t)); });
+    const CIRC = [...Object.values(N).filter(n => !(n.ic == "cloud" && !n.inn)).map(n => [n.x, n.y]), ...DATA.ctx.map(c => [c[2], c[3]])];
+    const used = [], zr = Object.fromEntries(DATA.zones.map(z => [z[0], z.slice(2, 6)]));
+    const zoneAt = (x, y) => DATA.zones.filter(z => x >= z[2] && x <= z[2] + z[4] && y >= z[3] && y <= z[3] + z[5]).sort((a, b) => a[4] * a[5] - b[4] * b[5])[0];
+    function cost(b, own, zone) {
+      let c = 0; const [x0, y0, x1, y1] = b;
+      PTS.forEach(([x, y]) => { if (x > x0 - 3 && x < x1 + 3 && y > y0 - 3 && y < y1 + 3) c += 10; });
+      CIRC.forEach(([x, y]) => { if (own && x == own[0] && y == own[1]) return; const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); if (Math.hypot(dx, dy) < 26) c += 60; });
+      used.forEach(([u0, v0, u1, v1]) => { if (x0 < u1 + 2 && u0 < x1 + 2 && y0 < v1 + 2 && v0 < y1 + 2) c += 300; });
+      if (zone && (x0 < zone[0] + 2 || x1 > zone[0] + zone[2] - 2 || y0 < zone[1] + 2 || y1 > zone[1] + zone[3] - 2)) c += 400;
+      return c;
+    }
+    d3.selectAll("#chart .nd .nl").each(function () { const n = N[this.parentNode.id.slice(2)]; if (n.ic == "cloud" && !n.inn) { const b = this.getBBox(); used.push([n.x + b.x, n.y + b.y, n.x + b.x + b.width, n.y + b.y + b.height]); } });
+    d3.selectAll(".zt").each(function () {
+      const t = d3.select(this), [k, x, y, w, h] = t.datum(), tw = this.getBBox().width;
+      const C = [[x + 10, y + 18], [x + 10, y + h - 8]]; let best = C[0], bc = 1e9;
+      C.forEach((p, i) => { const v = cost([p[0], p[1] - 10, p[0] + tw, p[1] + 2]) + i * 15; if (v < bc) { bc = v; best = p; } });
+      t.attr("x", best[0]).attr("y", best[1]); used.push([best[0], best[1] - 10, best[0] + tw, best[1] + 2]);
+    });
+    Object.values(N).forEach(n => {
+      if (n.ic == "cloud" && !n.inn) return;
+      const g = d3.select("#n-" + n.k), nl = g.select(".nl"), nt = g.select(".nt"), w = Math.max(nl.node().getBBox().width, 62), z = zoneAt(n.x, n.y), zone = z && zr[z[0]];
+      const C = [["middle", n.k == "node" ? -12 : 0, 38, 50], ["middle", 0, -44, -32], ["start", 30, 0, 12], ["end", -30, 0, 12], ["middle", 14, 38, 50], ["middle", -14, 38, 50]].map(([an, dx, y1, y2]) => {
+        const x0 = an == "middle" ? n.x + dx - w / 2 : an == "start" ? n.x + dx : n.x + dx - w; return { an, dx, y1, y2, b: [x0, n.y + y1 - 10, x0 + w, n.y + y2 + 3] };
+      });
+      let best = C[0], bc = 1e9; C.forEach((c, i) => { const v = cost(c.b, [n.x, n.y], zone) + i; if (v < bc) { bc = v; best = c; } });
+      used.push(best.b); [nl, nt].forEach((t, i) => t.attr("text-anchor", best.an).attr("x", best.dx).attr("y", i ? best.y2 : best.y1));
+    });
+    BADGE.forEach(([k]) => {
+      const n = N[k], b = d3.select("#n-" + k + " .bdg"), w = +b.select("rect").attr("width");
+      const C = [[22, -30], [-22, -30], [-38, -30], [38, -30], [34, 22], [-34, 22]]; let best = C[0], bc = 1e9;
+      C.forEach((o, i) => { const v = cost([n.x + o[0] - w / 2, n.y + o[1] - 8, n.x + o[0] + w / 2, n.y + o[1] + 8], [n.x, n.y]) + i; if (v < bc) { bc = v; best = o; } });
+      b.attr("transform", `translate(${best[0]},${best[1]})`); used.push([n.x + best[0] - w / 2, n.y + best[1] - 8, n.x + best[0] + w / 2, n.y + best[1] + 8]);
+    });
+  })();
+
+  // ---- reveal layer: only what the agent has found is on screen ----
+  const FIRST = { eval: -1 }; S.forEach((s, i) => s[3].forEach(([a, b]) => { [a, b].forEach(n => { if (!(n in FIRST)) FIRST[n] = i; }); }));
+  const ZR = Object.fromEntries(DATA.zones.map(([k, l, x, y, w, h]) => [k, [x, y, w, h]]));
+  const inside = (p, [x, y, w, h]) => p[0] >= x && p[0] <= x + w && p[1] >= y && p[1] <= y + h;
+  const zoneOf = p => DATA.zones.filter(z => inside(p, ZR[z[0]])).sort((a, b) => a[4] * a[5] - b[4] * b[5])[0][0];
+  const ZF = {};
+  Object.values(N).forEach(n => {
+    if (!(n.k in FIRST)) return;
+    const f = FIRST[n.k], j = S[Math.max(0, f)] ? S[Math.max(0, f)][3].findIndex(h => h[0] == n.k || h[1] == n.k) : 0;
+    DATA.zones.filter(z => inside([n.x, n.y], ZR[z[0]])).forEach(z => { const o = ZF[z[0]]; if (!o || f < o[0] || (f == o[0] && j < o[1])) ZF[z[0]] = [f, Math.max(0, j)]; });
+  });
+  const ZZ = k => ZF[k] || [1e9, 0];
+  // the Hugging Face box keeps its real size. Only the part found so far is visible, open towards what is still unknown.
+  const INNER = DATA.zones.filter(z => z[0] != "hf" && inside([z[2] + 1, z[3] + 1], ZR.hf)).map(z => z[0]);
+  function hfEdge(k, jmax = 99) {
+    const zk = INNER.filter(z => { const [f, j] = ZZ(z); return f < k || (f == k && j <= jmax); }), zs = zk.map(z => ZR[z]);
+    return !zs.length || zs.length == INNER.length ? 1100 : d3.max(zk, z => { const q = ZR[z], o = OB[z] && OB[z].dir == "r" && OB[z].edge(k, jmax)[1]; return o && o < 1100 ? o + 40 : q[0] + q[2] + 14; });
+  }
+  function hfRect(k) { const r = ZR.hf, e = hfEdge(k); return e >= 1100 ? r : [r[0], r[1], Math.min(r[2], e + 60 - r[0]), r[3]]; }
+  const hg = svg.select("defs").append("linearGradient").attr("id", "hfg").attr("gradientUnits", "userSpaceOnUse").attr("x1", 1100).attr("x2", 1160).attr("y1", 0).attr("y2", 0);
+  hg.append("stop").attr("offset", 0).attr("stop-color", "#fff"); hg.append("stop").attr("offset", 1).attr("stop-color", "#000");
+  svg.select("defs").append("mask").attr("id", "hfm").attr("maskUnits", "userSpaceOnUse").attr("x", 0).attr("y", 0).attr("width", 1000).attr("height", 540)
+    .append("rect").attr("width", 1000).attr("height", 540).attr("fill", "url(#hfg)");
+  d3.select("#zg-hf").attr("mask", "url(#hfm)");
+  function hfBox(k, anim) {
+    hg.interrupt("box");
+    const set = (e, t) => (t ? hg.transition("box").delay(t[0]).duration(t[1]) : hg).attr("x1", e).attr("x2", e + 60);
+    if (!anim) { set(hfEdge(k)); return; }
+    const js = [...new Set(INNER.filter(q => ZZ(q)[0] == k).map(q => ZZ(q)[1]))].sort();
+    if (ZZ("hf")[0] == k) set(hfEdge(k, js[0] ?? 0));
+    js.forEach(j => set(hfEdge(k, j), [j * 1000, 900]));
+    const pj = OB.prod ? OB.prod.js(k) : [];   // the red box follows the green one as it opens
+    if (!js.length && pj.length) pj.forEach(j => set(hfEdge(k, j), [j * 1000 + 200, 900]));
+    else if (!js.length) set(hfEdge(k), [0, 900]);
+  }
+  // boxes found piece by piece keep their real size and open towards what is not found yet.
+  // prod opens to the right, the Hub downwards, the internal network right and down. The open internet stays open at top and bottom.
+  // a box closes once all its machines are found, or at the last step if it still holds machines the agent never accessed.
+  const OPEN = { prod: ["r"], net: ["ud"], hub: ["d"], int: ["r", "d"] }, OB = {}, FULL = [-550, 1500], F = 40;
+  Object.entries(OPEN).forEach(([z, dirs]) => {
+    const ns = Object.values(N).filter(n => n.k in FIRST && inside([n.x, n.y], ZR[z]));
+    const hasCx = DATA.ctx.some(c => inside([c[2], c[3]], ZR[z])), [zx, zy, zw, zh] = ZR[z];
+    const jj = (n, i) => Math.max(0, S[i][3].findIndex(h => h[0] == n.k || h[1] == n.k));
+    const found = (k, jmax) => ns.filter(n => { const i = FIRST[n.k]; return i < 0 || i < k || (i == k && jj(n, i) <= jmax); });
+    const edge = (dir, k, jmax = 99) => {
+      const f = found(k, jmax);
+      if (dir == "ud") { if (!f.length) return [zy + zh / 2, zy + zh / 2]; return [d3.min(f, n => n.y) - 85, d3.max(f, n => n.y) + 85]; }   // never closes
+      if (k >= LAST || (f.length == ns.length && !hasCx)) return FULL;
+      if (!f.length) return dir == "r" ? [-550, zx] : dir == "u" ? [zy + zh, 1500] : [-550, zy];
+      return dir == "r" ? [-550, d3.max(f, n => n.x) + 42] : dir == "u" ? [d3.min(f, n => n.y) - 45, 1500] : [-550, d3.max(f, n => n.y) + 50];
+    };
+    const off = v => Math.max(0, Math.min(1, (v + 600) / 2200));
+    let box = d3.select("#z-" + z);   // only the box is masked, never its name
+    const axes = dirs.map((dir, ai) => {
+      const id = `${z}-${ai}`;
+      const g = svg.select("defs").append("linearGradient").attr("id", "og-" + id).attr("gradientUnits", "userSpaceOnUse")
+        .attr("x1", dir == "r" ? -600 : 0).attr("x2", dir == "r" ? 1600 : 0).attr("y1", dir == "r" ? 0 : -600).attr("y2", dir == "r" ? 0 : 1600);
+      const st = ["#000", "#fff", "#fff", "#000"].map(c => g.append("stop").attr("stop-color", c));
+      const m = svg.select("defs").append("mask").attr("id", "om-" + id).attr("maskUnits", "userSpaceOnUse").attr("x", -600).attr("y", -600).attr("width", 2200).attr("height", 1740);
+      m.append("rect").attr("x", -600).attr("y", -600).attr("width", 2200).attr("height", 1740).attr("fill", `url(#og-${id})`);
+      const el = box.node(), w = document.createElementNS("http://www.w3.org/2000/svg", "g"); el.parentNode.insertBefore(w, el); w.appendChild(el);
+      d3.select(w).attr("mask", `url(#om-${id})`); box = d3.select(w);   // one wrapper per direction
+      const set = ([lo, hi], t) => [lo - F, lo, hi, hi + F].forEach((v, i) => (t ? st[i].transition("box").delay(t[0]).duration(t[1]) : st[i]).attr("offset", off(v)));
+      return { dir, st, set };
+    });
+    const cov = (p, k) => axes.every(a => { const [lo, hi] = edge(a.dir, k), v = a.dir == "r" ? p[0] : p[1]; return v >= lo && v <= hi; });
+    OB[z] = {
+      dir: dirs.includes("r") ? "r" : dirs[0], edge: (k, jmax) => edge(dirs.includes("r") ? "r" : dirs[0], k, jmax), cov, js: k => ns.filter(n => FIRST[n.k] == k).map(n => jj(n, k)),
+      box(k, anim) {
+        axes.forEach(({ dir, st, set }) => {
+          st.forEach(x => x.interrupt("box"));
+          if (!anim) { set(edge(dir, k)); return; }
+          const js = [...new Set(ns.filter(n => FIRST[n.k] == k).map(n => jj(n, k)))].sort();
+          if (!js.length) { set(edge(dir, k), [0, 900]); return; }
+          set(edge(dir, k, js[0] - 1)); js.forEach(j => set(edge(dir, k, j), [j * 1000 + 200, 900]));
+        });
+      }
+    };
+  });
+  d3.select("#zg-net .zt").attr("y", 357);
+  function netRect(k) { const [lo, hi] = OB.net.edge(k); return [ZR.net[0], lo - F, ZR.net[2], hi - lo + 2 * F]; }
+  function openBoxes(k, anim) { Object.values(OB).forEach(o => o.box(k, anim)); }
+  // the border is intact until the agent first crosses it, then it breaks open
+  const FIRSTIN = S.findIndex(s => s[3].some(([a, b]) => !N[a].inn && N[b].inn));
+  // where the first way in crosses the wall, and when the growing arrow gets there
+  const BR = (() => {
+    const st = S[FIRSTIN], j = st[3].findIndex(([a, b]) => !N[a].inn && N[b].inn), [a, b, k, c] = st[3][j], G = geom(a, b, k, c);
+    const cross = G => { let t = 0; const ia = at(G, 0)[0] < HF[2]; while (t < 1 && (at(G, t)[0] < HF[2]) == ia) t += .005; return [t, at(G, t)]; };
+    const [t, p] = cross(G), ys = st[3].filter(([a, b]) => N[a].inn != N[b].inn).map(([a, b, k, c]) => cross(geom(a, b, k, c))[1][1]);
+    let u = 0; while (u < 1 && d3.easeCubicInOut(u) < t) u += .005;
+    return { p: [p[0], (d3.min(ys) + d3.max(ys)) / 2], h: (d3.max(ys) - d3.min(ys)) / 2 + 16, ms: j * 1000 + u * 1000 };
+  })();
+  function breach(k, anim) {
+    const z = d3.select("#z-hf").interrupt("br"), zg = d3.select("#zg-hf");
+    zg.selectAll(".gap").interrupt().remove(); gP.selectAll(".shard").remove();
+    if (k == LAST) return;                                   // the cut-off seals it again
+    if (k < FIRSTIN) { z.attr("stroke-dasharray", null).attr("stroke-width", 2.5); return; }
+    const [x, y] = BR.p, H = BR.h, gap = zg.append("line").attr("class", "gap").attr("x1", x).attr("x2", x).attr("stroke", "#fff").attr("stroke-width", 7).attr("stroke-linecap", "butt");
+    if (k == FIRSTIN && anim) {
+      const t0 = BR.ms; z.attr("stroke-dasharray", null).attr("stroke-width", 2.5);
+      gap.attr("y1", y).attr("y2", y).transition().delay(t0).duration(260).ease(d3.easeBackOut.overshoot(3)).attr("y1", y - H).attr("y2", y + H);
+      // pieces of the wall knocked inwards
+      [[-14, -1], [-9, 1], [9, 1], [14, -1]].forEach(([dy, s2]) => gP.append("line").attr("class", "shard").attr("x1", x).attr("x2", x).attr("y1", y + dy * .6).attr("y2", y + dy).attr("stroke", RED).attr("stroke-width", 2.5).attr("stroke-linecap", "round").attr("opacity", 0)
+        .transition().delay(t0).duration(0).attr("opacity", 1).transition().duration(650).ease(d3.easeCubicOut)
+        .attr("x1", x + 16 + Math.abs(dy)).attr("x2", x + 22 + Math.abs(dy)).attr("y1", y + dy * 1.6).attr("y2", y + dy * 2.1 + s2 * 4).attr("opacity", 0).remove());
+      z.transition("br").delay(t0).duration(0).on("start", () => z.attr("stroke-dasharray", "8 5"));   // once broken, the wall turns dotted
+    } else { gap.attr("y1", y - H).attr("y2", y + H); z.attr("stroke-dasharray", "8 5"); }
+    // jagged broken ends either side of the hole
+    [-1, 1].forEach(sg => zg.append("path").attr("class", "gap").attr("d", `M${x},${y + sg * H}l${-5},${-sg * 5}l${8},${-sg * 3}`).attr("fill", "none").attr("stroke", RED).attr("stroke-width", 2.2).attr("stroke-linejoin", "round")
+      .attr("opacity", k == FIRSTIN && anim ? 0 : 1).transition().delay(k == FIRSTIN && anim ? BR.ms + 150 : 0).duration(200).attr("opacity", 1));
+  }
+  // the view: fit the zones found so far, never closer than about 2x
+  const VW = 1000, VH = 540, MINW = 520;
+  function camera(k) {
+    const zs = DATA.zones.filter(z => ZZ(z[0])[0] <= k).map(z => z[0] == "hf" ? hfRect(k) : z[0] == "net" ? netRect(k) : ZR[z[0]]);
+    if (!zs.length) return `0 0 ${VW} ${VH}`;
+    let x0 = d3.min(zs, r => r[0]) - 18, y0 = d3.min(zs, r => r[1]) - 18, x1 = d3.max(zs, r => r[0] + r[2]) + 18, y1 = d3.max(zs, r => r[1] + r[3]) + 18;
+    let w = Math.max(MINW, x1 - x0, (y1 - y0) * VW / VH), h = w * VH / VW; w = Math.min(w, VW); h = Math.min(h, VH);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, x = Math.max(0, Math.min(VW - w, cx - w / 2)), y = Math.max(0, Math.min(VH - h, cy - h / 2));
+    return `${x} ${y} ${w} ${h}`;
+  }
+  function fadeTo(sel, on, anim, dl) {
+    sel.interrupt("rv").style("pointer-events", on ? null : "none");
+    if (anim && on && +sel.attr("opacity") < 1) sel.transition("rv").delay(dl).duration(600).attr("opacity", 1);
+    else sel.attr("opacity", on ? 1 : 0);
+  }
+  function reveal(k, anim) {
+    svg.interrupt("cam"); const vb = camera(k);
+    if (anim) svg.transition("cam").duration(1100).ease(d3.easeCubicInOut).attr("viewBox", vb); else svg.attr("viewBox", vb);
+    gZ.selectAll(".zg").each(function (z) { const [f, j] = ZZ(z); fadeTo(d3.select(this), f <= k, anim && f == k, j * 1000); });
+    Object.values(N).forEach(n => {
+      const f = n.k in FIRST ? FIRST[n.k] : 1e9, j = f >= 0 && f < S.length ? Math.max(0, S[f][3].findIndex(h => h[1] == n.k || h[0] == n.k)) : 0;
+      fadeTo(d3.select("#n-" + n.k), f <= k, anim && f == k, j * 1000 + 300);
+    });
+    gN.selectAll(".cx").each(function (p) {
+      const z = zoneOf(p), [f, j] = ZZ(z), ok = f <= k && (!OB[z] || OB[z].cov(p, k)), was = f <= k - 1 && (!OB[z] || OB[z].cov(p, k - 1));
+      fadeTo(d3.select(this), ok, anim && ok && !was, f == k ? j * 1000 + 600 : 300);
+    });
+    hfBox(k, anim); openBoxes(k, anim); breach(k, anim);
+  }
+
+  // ---- layout: the drawing keeps its 1000 x 540 shape, the timeline sits under it at the same width ----
+  const box1 = document.getElementById("viz");
+  function layout() {
+    const W = box1.clientWidth, H = box1.clientHeight;
+    if (!W || !H) return;
+    // the description box takes a fixed wide width, so the long steps wrap into fewer lines and leave the drawing more room
+    const dh = sizePanel(Math.min(W - 16, 860));
+    const cw = Math.max(120, Math.min(W - 16, (H - TH - dh - 4) * VW / VH));
+    svg.attr("width", cw).attr("height", cw * VH / VW);
+    const tw = Math.max(cw, Math.min(W - 16, 380));
+    buildTimeline(tw);
+    timeline(cur, false);
+  }
+  let rT = null;
+  window.addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(layout, 120); });
+
+  // ---- start ----
+  panel(-1, false);
+  layout();
+  reset(); reveal(-1, false); panel(-1, false); setPlay();
+  if (!ANIMATE) { show(LAST, false); begun = true; setPlay(); return; }
+  const begin = () => {
+    if (begun) return;
+    begun = true; io.disconnect();
+    setTimeout(() => { if (cur < 0 && !playing) start(); }, 500);
+  };
+  const io = new IntersectionObserver(es => { if (es[0].isIntersecting) begin(); }, { threshold: .35 });
+  io.observe(document.getElementById("chart"));
+  setTimeout(begin, 2500);
+  }
+})();
+</script>
+</body>
+</html>

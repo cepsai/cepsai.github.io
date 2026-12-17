@@ -334,3 +334,37 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
 - Params: same as Day 2.
 - Edits: the same five edits as Day 2. `viz.html` is byte for byte the same file as `02-hf-models/viz.html` and `10-hf-datasets/viz.html`. Only `data.json` differs.
 - Known: at 390 px wide two release labels drop (ZeroGPU, HuggingChat), with an "unplaced spaces" warning. The live page does the same.
+
+## Day 20: How AI agents got into Hugging Face, step by step
+
+- Source: Malte's animation `huggingface-incident-step-by-step.html`, received 2026-12-16. A copy is in `~/Desktop/Workbench/hf-incident-2026/raw/`. His zones, machines, steps, hops, timeline, play / pause / prev / next / speed and animation are kept. Rebuilt in the house style of Days 14 to 18.
+- Sources of the facts: Hugging Face technical timeline `https://huggingface.co/blog/agent-intrusion-technical-timeline` and METR's investigation `https://metr.org/blog/2026-08-26-openai-hugging-face-incident-investigation/`. Data as of 2026-12-09. All times UTC.
+- Embed: `20-hf-incident/viz.html`.
+- Params: `controls=0` hides the Play, step and speed buttons and the step dots. The step line with its time and title stays. `banner=1` hides the whole control area, step line included, and the footer. `animation=0` shows the final step at once with no autoplay. Reduced motion does the same. Otherwise it starts playing once the drawing is in view, or after 2.5 s.
+- Data: `data/incident.json`, Malte's `DATA` object (zones, nodes, steps, ctx, info) plus a `meta` block. `data/hops.csv` is his hops file, one row per hop, regenerated from the json by `scripts/hops_csv.py` in `~/Desktop/Workbench/hf-incident-2026/`. `scripts/extract.py` there pulled both out of his file. The fact check is `fact-check.md` in the same folder.
+- Edits against his file:
+  1. d3 and `theme.css` load from `../shared/`. His inlined d3, base64 HF and AI World logos and base64 CSV are gone. Data loads from `data/incident.json`. The source line links `data/hops.csv`.
+  2. Full-screen grid of Days 14 to 18. Source bottom left, AI World logo bottom right. No h1, intro, full-screen button, HF logo or lockup, note paragraph or footer.
+  3. House font from `theme.css` in place of Arial. Neutral colours moved to the AIW palette: zone fills in AIW blue and slate tints, outside clouds in `#DDE7F9` / `#2756d3`, ink `#0f172a`. His red `#d1495b` / `#8e0f27` for "agent gets in" and amber `#b45309` for "data sent out" are kept, as is the grey of blocked attempts.
+  4. The 🤗 emoji is dropped from the Hugging Face box label. The OpenAI mark in the OpenAI box stays, as an inline SVG path.
+  5. Controls: one Play / Pause button in Day 14's blue style. It reads Replay at the end. Prev, next and speed are small grey buttons, speed turns blue above 1×. His Play button did nothing if pressed before autoplay began. Now it starts the animation.
+  6. A row of 14 step dots above the buttons, from his unused `#dots` style. Done steps red, the current one dark red and larger. Clicking a dot jumps to that step.
+  7. The step line sits between the drawing and the timeline, on a light grey band up to 860 px wide that fades out at both ends. It shows the "i" button, the step time and the title. The "i" opens the step text inside the box. With the text open, the box keeps the height of the longest step, so the plot does not change size from step to step. Order under the drawing is step line, timeline, dots, buttons. Step titles were made more descriptive on Franri's review 2026-12-17, using only facts in the checked step texts.
+  8. No legend and no caveat line, removed on Franri's review 2026-12-17. The source line reads "Source: Hugging Face, METR and hops", each linked, with no date.
+  9. House tooltip: bold name, text, then label / value rows like "First reached / 11 Jul 22:43 UTC". Hop tooltips read "time UTC / title", with a slash in place of his middot. Taps show the tooltip on a phone, a tap elsewhere hides it.
+  10. The drawing keeps its 1000 x 540 shape and the camera moves. The timeline is drawn in real pixels at the drawing's width, at least 380 px, so its labels stay readable on a phone. It is rebuilt on resize.
+  11. Label placement gets two more spots, below and shifted 14 units left or right. That moves "Cloud control plane" off the cluster secrets icon.
+- Fact fixes, from the fact check of 2026-12-16 against both sources. Applied to `incident.json` and `hops.csv`.
+  1. Step 10 (22:43): the hop now runs Worker pod to Service connector, curved below the Mesh VPN. Hugging Face says this was not through the mesh. It was Mesh VPN to Service connector.
+  2. Step 12 (06:50): the hop now runs Worker pod to Hub database, still drawn as tried and blocked. It was Service connector to Hub database.
+  3. Step 13 (23:08): the hop to the GitHub App now starts at the Mesh VPN, since Hugging Face reached it through a separate source-control connector on the mesh. It started at the Service connector. No node was added. The GitHub App tooltip now says it was reached through that connector.
+  4. Step 1: the 95% HPIM / 5% GPT-5.6 Sol split now applies to the about 700 attackers. The about 1,200 are the agents on the message board. "Most want to learn how the scorer of their test works" became "They mainly wanted to learn how their test's scorer worked". "an internal model" before HPIM is dropped.
+  5. Step 5: the hop to the cloud control plane now starts at the Public internet, since Hugging Face says the role was replayed from two hosting providers. It started at the Modal sandbox. "every call that would change something is denied" became "write calls with that role are denied". The cloud control plane tooltip says the same.
+  6. Step 6: the text already put root on one node and the fleet across eleven. The cluster node tooltip "the agent then spread to eleven nodes" became "the agent then built a self-respawning fleet across eleven nodes". His note "the eleven rooted nodes are one icon" is gone with the note.
+  7. Step 3: "First send of the sandbox's environment and secrets" became "First logged send". The step makes no claim about what was sent at 14:11.
+  8. Step 4: "its first foothold inside" is dropped. 10:10 stays as Hugging Face's first logged activity, next to METR's later estimate as before. The worker pod tooltip "Code running here was the first foothold inside" became "The agent got its code running here".
+  9. Step 11: "most agents stop at the same moment; METR does not know why" became "a large fraction of agents stop at the same moment; METR thinks they were likely killed by an outside process".
+  10. Step 14: now reads "14:14 UTC is the last logged event. Hugging Face's security team then locks the remaining agents out of its systems. It gives no time for the cut." The step keeps its 13 Jul 14:14 stamp.
+  11. The page no longer says that the machines and hops follow Hugging Face's timeline. Step 7's Cluster node to MongoDB hop rests on one Hugging Face line, a static password used "from a rooted node".
+  12. Step 11 and its badge, 2026-12-17. 181 is Hugging Face's count of enrolments over the whole campaign, not only those from the sandbox. The badge reads "181 enrolments", not "181 devices".
+- Known: on a phone the 1000-unit drawing is about 375 px wide, so its labels are about 4 px. The timeline, step text and tooltips stay readable. Timeline steps 4 to 9 fall within about 11 hours on 11 July, so their dots crowd.
