@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open-weight models on OpenRouter and Hugging Face by model size, October 2026</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<script src="../shared/d3.v7.min.js"></script>
+<style>
+:root {
+    --fs-control: clamp(9px, 1.4vw, 13px);
+    --fs-legend: clamp(0.625rem, 1.4vw, 1rem);
+    --fs-meta: clamp(10px, 1.6vw, 16px);
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; height: 100vh; }
+.viz-grid {
+    display: grid;
+    grid-template-rows: 1fr auto auto auto;
+    grid-template-columns: 1fr auto;
+    height: 100vh;
+    width: 100vw;
+    box-sizing: border-box;
+    padding-bottom: clamp(8px, 2vh, 18px);
+}
+#container1 { grid-row: 1; grid-column: 1 / span 2; overflow: hidden; min-height: 0; position: relative; padding-top: clamp(8px, 2vh, 18px); box-sizing: border-box; }
+#container2 { grid-row: 2; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; padding: 2px 12px 0; overflow: hidden; }
+#container-switch { grid-row: 3; grid-column: 1 / span 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px clamp(8px, 2vw, 24px); padding: 2px 12px 4px; }
+#container3 { grid-row: 4; grid-column: 1; display: flex; align-items: center; justify-content: flex-start; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 { grid-row: 4; grid-column: 2; display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; overflow: hidden; min-width: 0; height: clamp(22px, 4.5vh, 40px); }
+#container4 a { height: 100%; display: flex; align-items: center; cursor: default; }
+#viz { width: 100%; height: 100%; min-height: 0; min-width: 0; position: relative; }
+#viz svg { display: block; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+:root { --aiw-blue: #1D3F9E; }
+.selector-group { position: relative; display: flex; align-items: center; justify-content: center; gap: clamp(2px, 0.5vw, 6px); padding: clamp(2px, 0.4vw, 4px); max-width: 100%; flex-shrink: 1; min-width: 0; }
+.selector-pill { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), width 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.selector-button { position: relative; z-index: 1; border: none; background: transparent; padding: clamp(4px, 0.8vh, 8px) clamp(8px, 1.5vw, 14px); font-size: var(--fs-control); cursor: pointer; transition: color 0.2s ease; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+.selector-button:focus-visible { outline: 2px solid var(--aiw-blue); outline-offset: 2px; }
+#tooltip { position: fixed; pointer-events: none; padding: 8px 12px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity 0.15s ease; max-width: 340px; z-index: 1100; }
+#tooltip .t-name { display: block; margin-bottom: 2px; word-break: break-word; }
+#tooltip .t-meta { display: block; margin-bottom: 4px; }
+#tooltip .t-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; font-variant-numeric: tabular-nums; }
+#tooltip .t-num { text-align: right; }
+#tooltip .t-row.total { border-top: 1px solid var(--rule); margin-top: 3px; padding-top: 3px; font-weight: var(--fw-title); }
+#tooltip .t-sw { display: inline-block; width: 9px; height: 9px; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(2px, 0.6vw, 10px); padding: clamp(4px, 1vh, 10px) clamp(10px, 2vw, 16px); max-width: 100%; font-size: var(--fs-legend); }
+.legend-title { font-weight: var(--fw-title); color: var(--ink); padding: 2px 6px; white-space: nowrap; }
+.legend-item { display: flex; align-items: center; gap: clamp(4px, 1vw, 8px); font-size: inherit; padding: 2px 6px; cursor: pointer; transition: opacity 0.15s ease; white-space: nowrap; user-select: none; }
+.legend-item.dim { opacity: 0.35; }
+.legend-square { flex-shrink: 0; }
+.source-text { font-size: var(--fs-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.source-text a { cursor: pointer; display: inline-block; }
+.logo { height: 100%; width: auto; max-height: 100%; max-width: 100%; pointer-events: auto; object-fit: contain; }
+a .logo { cursor: pointer; }
+.error-message { font-size: clamp(12px, 1.6vw, 18px); font-weight: 600; color: #333; text-align: center; padding: 20px; }
+.grid-line line { stroke: var(--grid); stroke-dasharray: var(--grid-dash); shape-rendering: crispEdges; }
+.grid-line path, .axis path { display: none; }
+.axis .tick text { fill: var(--muted); font-weight: var(--fw-emphasis); }
+.point { cursor: pointer; }
+.point-label { font-weight: var(--fw-emphasis); fill: var(--ink-2); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+@media (max-width: 600px) {
+    #container3, #container4 { padding-left: 8px; padding-right: 8px; }
+    .source-text { white-space: normal; line-height: 1.25; }
+    .source-text a { display: inline; }
+}
+@media (max-height: 500px) {
+    .viz-grid { grid-template-rows: 1fr !important; padding-bottom: 0; }
+    #container2, #container3, #container4, #container-switch { display: none !important; }
+}
+</style>
+<link rel="stylesheet" href="../shared/theme.css">
+<style>
+html[data-controls="0"] #container-switch { display: none !important; }
+/* ?banner=1 is the landing-page card, which takes no clicks. Chart and legend only, as on Days 11, 16 and 18. */
+html[data-banner="1"] #container-switch,
+html[data-banner="1"] #container3,
+html[data-banner="1"] #container4 { display: none !important; }
+html[data-banner="1"] .viz-grid { padding-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="viz-grid">
+  <div id="container1" class="container viz-container">
+    <div id="viz" role="img" aria-label="Scatter chart of 126 open-weight models, OpenRouter tokens per Hugging Face download against model size, coloured by size class"></div>
+  </div>
+  <div id="container2" class="container legend-container">
+    <div class="legend" id="legend"></div>
+  </div>
+  <div id="container-switch" class="container">
+    <div class="selector-group" id="view-switch" role="group" aria-label="Choose the view"></div>
+  </div>
+  <div id="container3" class="container source-container">
+    <div class="source-text" id="source-text"></div>
+  </div>
+  <div id="container4" class="container logo-container">
+    <a href="https://aiworld.eu/" target="_blank" rel="noopener"><img src="../shared/logo-transparent.svg" class="logo" alt="AI World logo"></a>
+  </div>
+</div>
+<script>
+(function () {
+  const PARAMS = new URLSearchParams(window.location.search);
+  document.documentElement.setAttribute("data-controls", PARAMS.get("controls") === "0" ? "0" : "1");
+  document.documentElement.setAttribute("data-banner", PARAMS.get("banner") === "1" ? "1" : "0");
+  const DATA_URL = "data/data.json";
+
+  // ---- Emil's config, numbers unchanged. Constants now come from data.json ----
+  const DEFAULT_VIEW = "ratio";
+  const BREAKPOINT_COMPACT = 500;
+  const SIZE_ORDER = ["Under 30B", "30B to 100B", "100B to 300B", "300B and more", "Not published"];
+  const SIZE_LIMITS = [30e9, 100e9, 300e9];
+  // Size classes in the AI World palette, small to large. Unknown size in the house faint grey.
+  const COLORS = { "Under 30B": "#f97316", "30B to 100B": "#10b981", "100B to 300B": "#8b5cf6", "300B and more": "#2756d3",
+                   "Not published": "#9ca3af" };
+  const VIEW_ORDER = ["ratio", "scatter"];
+  const GLIDE_MS = 1100;
+  const ALWAYS_LABEL = ["GLM 5.3 Flash", "Gemma 4 31B", "Mistral Nemo"];
+  // Big models low on tokens per download, labelled early but dropped when there is no room
+  const PREFER_LABEL = ["R1", "Kimi K2 Thinking", "DeepSeek V3", "GLM 4.5", "Qwen3.5 397B A17B"];
+  const MAX_LABELS = 18, MAX_LABELS_COMPACT = 9;
+
+  let META = null, MODELS = [], VIEWS = null, view = DEFAULT_VIEW, AXES = null;
+  const fmt = d3.format(",.0f");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const vizContainer = document.getElementById("viz");
+  const tooltip = document.createElement("div");
+  tooltip.id = "tooltip";
+  document.body.appendChild(tooltip);
+
+  const parseNum = v => { const n = +String(v).replace(/,/g, ""); return Number.isFinite(n) ? n : null; };
+  const sizeClass = p => p == null ? "Not published" : SIZE_ORDER[d3.bisectRight(SIZE_LIMITS, p)];
+  const inView = d => d[AXES.x] > 0 && d[AXES.y] > 0;
+
+  function short(v) {
+    for (const [limit, suffix] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "k"]])
+      if (v >= limit) return d3.format(".3~g")(v / limit) + suffix;
+    return d3.format(".3~g")(v);
+  }
+
+  // ---- Legend: size classes, click or Enter/Space to hide and show ----
+  const activeSeries = new Set(SIZE_ORDER);
+  function buildLegend() {
+    const legend = document.getElementById("legend");
+    legend.innerHTML = "";
+    const title = document.createElement("span");
+    title.className = "legend-title";
+    title.textContent = "Model size";
+    legend.appendChild(title);
+    SIZE_ORDER.filter(s => MODELS.some(d => d.size === s)).forEach(s => {
+      const el = document.createElement("div");
+      el.className = "legend-item";
+      el.tabIndex = 0;
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-pressed", "true");
+      const sq = document.createElement("span");
+      sq.className = "legend-square";
+      sq.style.background = COLORS[s];
+      const label = document.createElement("span");
+      label.textContent = s;
+      el.append(sq, label);
+      const toggle = () => {
+        if (activeSeries.has(s)) activeSeries.delete(s); else activeSeries.add(s);
+        el.classList.toggle("dim", !activeSeries.has(s));
+        el.setAttribute("aria-pressed", String(activeSeries.has(s)));
+        hideTooltip();
+        safeRender();
+      };
+      el.addEventListener("click", toggle);
+      el.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+      legend.appendChild(el);
+    });
+  }
+
+  // ---- View switch in Day 14's style: blue pill that slides, dots glide to the other view ----
+  let glide = false;
+  const lastPosition = new Map();
+  function positionPill(group) {
+    const pill = group._pill, btn = group.querySelector(".selector-button.active");
+    if (!pill || !btn) return;
+    pill.style.width = btn.offsetWidth + "px";
+    pill.style.height = btn.offsetHeight + "px";
+    pill.style.transform = `translate(${btn.offsetLeft}px,${btn.offsetTop}px)`;
+  }
+  function updateViewState() {
+    const group = document.getElementById("view-switch");
+    group.querySelectorAll(".selector-button").forEach(b => {
+      const on = b.dataset.value === view;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", String(on));
+    });
+    positionPill(group);
+  }
+  function buildViewSwitch() {
+    const group = document.getElementById("view-switch");
+    group.innerHTML = "";
+    const pill = document.createElement("span");
+    pill.className = "selector-pill";
+    pill.style.transition = "none";
+    group.appendChild(pill);
+    group._pill = pill;
+    VIEW_ORDER.forEach(key => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "selector-button";
+      button.dataset.value = key;
+      button.textContent = VIEWS[key].button;
+      button.addEventListener("click", () => {
+        if (key === view) return;
+        view = key; AXES = VIEWS[view]; glide = true;
+        hideTooltip();
+        updateViewState();
+        safeRender();
+      });
+      group.appendChild(button);
+    });
+    updateViewState();
+    requestAnimationFrame(() => { pill.style.transition = ""; });
+  }
+
+  // ---- Tooltip in the calendar standard: bold name, a slash-separated meta line, then label and number rows ----
+  let lastPointerType = "mouse", pinned = null;
+  function tooltipHtml(d) {
+    const meta = [d.size === "Not published" ? "Size not published" : short(d.params) + " parameters"];
+    if (d.released) meta.push("On Hugging Face since " + d.released);
+    const row = (k, v, cls) => `<div class="t-row${cls ? " " + cls : ""}"><span>${k}</span><span class="t-num">${v}</span></div>`;
+    return `<span class="t-name"><span class="t-sw" style="background:${COLORS[d.size]}"></span>${esc(d.model.trim())}</span>` +
+      `<span class="t-meta">${meta.map(esc).join(" / ")}</span>` +
+      row("OpenRouter tokens", fmt(d.tokens)) +
+      row("Hugging Face downloads", fmt(d.downloads)) +
+      row("Tokens per download", fmt(Math.round(d.perDownload)), "total");
+  }
+  function positionTooltip(cx, cy) {
+    const r = tooltip.getBoundingClientRect();
+    let left = cx + 14, top = cy - 24;
+    if (left + r.width > window.innerWidth - 4) left = cx - 14 - r.width;
+    if (top + r.height > window.innerHeight - 4) top = window.innerHeight - 4 - r.height;
+    if (top < 4) top = 4;
+    tooltip.style.left = Math.max(4, Math.min(left, window.innerWidth - 4 - r.width)) + "px";
+    tooltip.style.top = top + "px";
+  }
+  function showTooltip(event, d) {
+    tooltip.innerHTML = tooltipHtml(d);
+    tooltip.style.opacity = 1;
+    positionTooltip(event.clientX, event.clientY);
+  }
+  function hideTooltip() {
+    tooltip.style.opacity = 0;
+    pinned = null;
+    d3.selectAll("#viz .point").attr("stroke", "#fff").attr("stroke-width", 1);
+  }
+  document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType || "mouse"; }, true);
+  document.addEventListener("click", e => { if (pinned && !e.target.closest(".point")) hideTooltip(); });
+
+  let firstRender = true, lastSize = [0, 0];
+
+  function logTicks(domain) {
+    const lo = Math.ceil(Math.log10(domain[0]) - 1e-9), hi = Math.floor(Math.log10(domain[1]) + 1e-9);
+    let ticks = d3.range(lo, hi + 1).map(e => Math.pow(10, e));
+    if (ticks.length < 4)
+      ticks = ticks.concat(d3.range(lo - 1, hi + 1).map(e => 3 * Math.pow(10, e)))
+        .filter(t => t >= domain[0] && t <= domain[1]).sort(d3.ascending);
+    return ticks;
+  }
+
+  function padLog(extent, factor) { return [extent[0] / factor, extent[1] * factor]; }
+
+  // Least-squares line through the points in log-log space
+  function logTrend(points) {
+    const xs = points.map(d => Math.log10(d[AXES.x])), ys = points.map(d => Math.log10(d[AXES.y]));
+    const mx = d3.mean(xs), my = d3.mean(ys);
+    const slope = d3.sum(xs, (x, i) => (x - mx) * (ys[i] - my)) / d3.sum(xs, x => (x - mx) * (x - mx));
+    return { slope, intercept: my - slope * mx };
+  }
+
+  // Label order: the biggest models first, then from the outside of the cloud inwards
+  function labelOrder(points) {
+    const lx = points.map(d => Math.log10(d[AXES.x])), ly = points.map(d => Math.log10(d[AXES.y]));
+    const mx = d3.median(lx), my = d3.median(ly), sx = d3.deviation(lx) || 1, sy = d3.deviation(ly) || 1;
+    const outer = points.map((d, i) => ({ d, dist: ((lx[i] - mx) / sx) ** 2 + ((ly[i] - my) / sy) ** 2 }))
+      .sort((a, b) => d3.descending(a.dist, b.dist)).map(o => o.d);
+    const top = key => points.slice().sort((a, b) => d3.descending(a[key], b[key]));
+    const first = view === "scatter" ? top("tokens").slice(0, 6).concat(top("downloads").slice(0, 4))
+                                      : top("tokens").slice(0, 4);
+    const always = ALWAYS_LABEL.map(name => points.find(d => d.model === name)).filter(Boolean);
+    const prefer = view === "ratio" ? PREFER_LABEL.map(name => points.find(d => d.model === name)).filter(Boolean) : [];
+    return Array.from(new Set(always.concat(prefer, first, outer)));
+  }
+
+  function render() {
+    d3.select("#viz").selectAll("*").remove();
+    const rect = vizContainer.getBoundingClientRect();
+    if (rect.width < 40 || rect.height < 40) return;
+    const compact = window.matchMedia(`(max-height:${BREAKPOINT_COMPACT}px)`).matches;
+    const width = rect.width, height = rect.height;
+    const tickSize = Math.max(9, Math.min(13, width / 75)), titleSize = Math.max(10, Math.min(14, width / 68));
+    const labelSize = Math.max(8.5, Math.min(11.5, width / 95));
+    const radius = Math.max(3, Math.min(6, width / 190));
+
+    const placeable = MODELS.filter(inView), shown = placeable.filter(d => activeSeries.has(d.size));
+    const xExtent = d3.extent(placeable, d => d[AXES.x]);
+    const xDomain = padLog(xExtent, 1.7);
+    const yDomain = padLog(d3.extent(placeable, d => d[AXES.y]), 2.2);
+    const xTicks = logTicks(xDomain), yTicks = logTicks(yDomain);
+
+    const svg = d3.select("#viz").append("svg").attr("width", width).attr("height", height)
+      .attr("role", "img").attr("aria-label", AXES.yTitle + " against " + AXES.xTitle);
+    const probe = svg.append("text").attr("font-size", tickSize).attr("font-weight", 600);
+    const longest = d3.max(yTicks, t => probe.text(short(t)).node().getComputedTextLength()) || 30;
+    probe.remove();
+    const margin = { top: 14, right: Math.max(18, width * 0.03), bottom: tickSize + titleSize + 26,
+                     left: longest + titleSize + 26 };
+    const innerW = width - margin.left - margin.right, innerH = height - margin.top - margin.bottom;
+    if (innerW < 40 || innerH < 40) return;
+    const x = d3.scaleLog().domain(xDomain).range([0, innerW]);
+    const y = d3.scaleLog().domain(yDomain).range([innerH, 0]);
+    const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+    g.append("g").attr("class", "grid-line").call(d3.axisLeft(y).tickValues(yTicks).tickSize(-innerW).tickFormat(""));
+    g.append("g").attr("class", "grid-line").attr("transform", `translate(0,${innerH})`)
+      .call(d3.axisBottom(x).tickValues(xTicks).tickSize(-innerH).tickFormat(""));
+    g.append("g").attr("class", "axis").call(d3.axisLeft(y).tickValues(yTicks).tickSize(0).tickPadding(8).tickFormat(short))
+      .attr("font-size", tickSize);
+    g.append("g").attr("class", "axis").attr("transform", `translate(0,${innerH})`)
+      .call(d3.axisBottom(x).tickValues(xTicks).tickSize(0).tickPadding(8).tickFormat(short)).attr("font-size", tickSize);
+    g.append("text").attr("class", "axis-title").style("font-size", titleSize + "px").attr("text-anchor", "middle")
+      .attr("x", innerW / 2).attr("y", innerH + tickSize + titleSize + 16).text(AXES.xTitle);
+    g.append("text").attr("class", "axis-title").style("font-size", titleSize + "px").attr("text-anchor", "middle")
+      .attr("transform", `translate(${-(longest + 18)},${innerH / 2}) rotate(-90)`).text(AXES.yTitle);
+
+    const notes = g.append("g");
+
+    // Fitted line (ratio view): fitted at render time from the data, as in Emil's file, no text note
+    if (view === "ratio" && shown.length > 2) {
+      const trend = logTrend(shown), ends = d3.extent(shown, d => d.params);
+      const at = p => Math.pow(10, trend.intercept + trend.slope * Math.log10(p));
+      notes.append("line").attr("x1", x(ends[0])).attr("y1", y(at(ends[0]))).attr("x2", x(ends[1])).attr("y2", y(at(ends[1])))
+        .style("stroke", "var(--ink)").attr("stroke-width", 1.5).attr("stroke-dasharray", "6,4");
+    }
+
+    const points = g.append("g").selectAll("circle").data(shown).join("circle")
+      .attr("class", "point")
+      .attr("cx", d => x(d[AXES.x])).attr("cy", d => y(d[AXES.y])).attr("r", radius)
+      .attr("fill", d => COLORS[d.size]).attr("fill-opacity", 0.95)
+      .attr("stroke", "#fff").attr("stroke-width", 1);
+
+    const mark = el => d3.select(el).raise().attr("stroke", "#0f172a").attr("stroke-width", 1.5);
+    const unmark = el => d3.select(el).attr("stroke", "#fff").attr("stroke-width", 1);
+    points.on("pointermove", function (event, d) {
+      if (event.pointerType !== "mouse" || pinned) return;
+      showTooltip(event, d); mark(this);
+    }).on("pointerleave", function (event) {
+      if (event.pointerType !== "mouse" || pinned) return;
+      tooltip.style.opacity = 0; unmark(this);
+    }).on("click", function (event, d) {
+      if (lastPointerType === "mouse") return;
+      event.stopPropagation();
+      d3.selectAll("#viz .point").attr("stroke", "#fff").attr("stroke-width", 1);
+      pinned = d; showTooltip(event, d); mark(this);
+    });
+
+    // Direct labels: placed greedily, skipped when they would cover a point, another label or the edge
+    const taken = shown.map(d => [x(d[AXES.x]) - radius - 1, y(d[AXES.y]) - radius - 1,
+                                  x(d[AXES.x]) + radius + 1, y(d[AXES.y]) + radius + 1]);
+    const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const labelLayer = g.append("g"), gap = radius + 3, maxLabels = compact ? MAX_LABELS_COMPACT : MAX_LABELS;
+    let placed = 0;
+    for (const d of labelOrder(shown)) {
+      if (placed >= maxLabels) break;
+      const px = x(d[AXES.x]), py = y(d[AXES.y]);
+      for (const [dx, dy, anchor, baseline] of [[gap, -gap * 0.4, "start", "auto"], [-gap, -gap * 0.4, "end", "auto"],
+                                                [gap, gap * 0.4, "start", "hanging"], [-gap, gap * 0.4, "end", "hanging"],
+                                                [0, -gap, "middle", "auto"], [0, gap, "middle", "hanging"]]) {
+        const text = labelLayer.append("text").attr("class", "point-label").attr("font-size", labelSize)
+          .attr("x", px + dx).attr("y", py + dy).attr("text-anchor", anchor).attr("dominant-baseline", baseline).text(d.model);
+        const b = text.node().getBBox(), box = [b.x - 2, b.y - 1, b.x + b.width + 2, b.y + b.height + 1];
+        const inside = box[0] >= 0 && box[2] <= innerW && box[1] >= 0 && box[3] <= innerH;
+        if (inside && !taken.some(other => overlaps(box, other))) { taken.push(box); placed++; break; }
+        if (baseline === "hanging" && anchor === "middle" && ALWAYS_LABEL.includes(d.model)) { taken.push(box); placed++; break; }
+        text.remove();
+      }
+    }
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (glide && !reducedMotion) {
+      // View switch: each dot starts where it stood in the other view and travels to its new place
+      points.each(function (d) {
+        const from = lastPosition.get(d.model), dot = d3.select(this);
+        if (from) dot.attr("cx", from[0] - margin.left).attr("cy", from[1] - margin.top);
+        else dot.attr("opacity", 0);
+      });
+      points.transition().duration(GLIDE_MS).ease(d3.easeCubicInOut)
+        .attr("cx", d => x(d[AXES.x])).attr("cy", d => y(d[AXES.y])).attr("opacity", 1);
+      for (const layer of [labelLayer, notes])
+        layer.attr("opacity", 0).transition().delay(GLIDE_MS * 0.75).duration(400).attr("opacity", 1);
+    } else if (firstRender && !reducedMotion) {
+      points.attr("r", 0).transition().duration(850).ease(d3.easeCubicOut).attr("r", radius);
+      labelLayer.attr("opacity", 0).transition().delay(100).duration(850).ease(d3.easeCubicOut).attr("opacity", 1);
+    }
+    firstRender = false;
+    glide = false;
+    lastPosition.clear();
+    shown.forEach(d => lastPosition.set(d.model, [x(d[AXES.x]) + margin.left, y(d[AXES.y]) + margin.top]));
+    lastSize = [rect.width, rect.height];
+  }
+
+  function safeRender() {
+    try { render(); }
+    catch (error) {
+      console.error(error);
+      vizContainer.innerHTML = '<div class="error-message">Chart could not be drawn.</div>';
+    }
+  }
+
+  let resizeTimer = null;
+  function onResize() {
+    const rect = vizContainer.getBoundingClientRect();
+    if (Math.abs(rect.width - lastSize[0]) < 1 && Math.abs(rect.height - lastSize[1]) < 1) return;
+    clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { hideTooltip(); safeRender(); }, 220);
+  }
+
+  d3.json(DATA_URL).then(data => {
+    META = data.meta;
+    VIEWS = {
+      scatter: { x: "downloads", y: "tokens", button: "Tokens and downloads",
+                 xTitle: "Hugging Face downloads, 30 days to 4 Nov",
+                 yTitle: "OpenRouter tokens, Oct 2026" },
+      ratio:   { x: "params", y: "perDownload", button: "By size",
+                 xTitle: "Parameters",
+                 yTitle: "Tokens per download, Oct 2026" },
+    };
+    AXES = VIEWS[view];
+    MODELS = data.models.map(d => {
+      const params = d.params == null ? null : parseNum(d.params), tokens = parseNum(d.tokens), downloads = parseNum(d.downloads);
+      return { model: d.model, params, tokens, downloads, perDownload: tokens / downloads, size: sizeClass(params),
+               released: d.hf_created ? d3.utcFormat("%-d %b %Y")(new Date(d.hf_created)) : null };
+    }).filter(d => d.tokens > 0 && d.downloads > 0);
+    document.getElementById("source-text").innerHTML = "Source: " +
+      `<a href="${META.tokens_href}" target="_blank" rel="noopener">OpenRouter</a>, ` +
+      `<a href="${META.downloads_href}" target="_blank" rel="noopener">Hugging Face</a>`;
+    buildLegend();
+    buildViewSwitch();
+    safeRender();
+    window.addEventListener("resize", () => { positionPill(document.getElementById("view-switch")); onResize(); });
+    if (typeof ResizeObserver !== "undefined") new ResizeObserver(onResize).observe(vizContainer);
+  }).catch(error => {
+    console.error(error);
+    vizContainer.innerHTML = '<div class="error-message">Data could not be loaded.</div>';
+  });
+})();
+</script>
+</body>
+</html>

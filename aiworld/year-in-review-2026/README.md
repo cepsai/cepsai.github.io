@@ -368,3 +368,27 @@ Frozen interactive charts for the advent calendar. Each day folder holds its `vi
   11. The page no longer says that the machines and hops follow Hugging Face's timeline. Step 7's Cluster node to MongoDB hop rests on one Hugging Face line, a static password used "from a rooted node".
   12. Step 11 and its badge, 2026-12-17. 181 is Hugging Face's count of enrolments over the whole campaign, not only those from the sandbox. The badge reads "181 enrolments", not "181 devices".
 - Known: on a phone the 1000-unit drawing is about 375 px wide, so its labels are about 4 px. The timeline, step text and tooltips stay readable. Timeline steps 4 to 9 fall within about 11 hours on 11 July, so their dots crowd.
+
+## Day 21: Open-weight models by size, OpenRouter tokens per Hugging Face download
+
+- Source: "Open-weight models on OpenRouter and Hugging Face by model size, October 2026" by Emil Rugenstein, file `model_or_size_combined.html`, received 2026-12-17, 40,873 bytes, sha1 `9b5f30377524d7ea0f774f2a27017dc2fa18d3dc`. His views, glide, label logic, trend maths and numbers are kept. Restyled in the house look of Days 14 to 20.
+- Snapshot: OpenRouter tokens for October 2026, from OpenRouter State of AI 2026, Fig. VI.3. Hugging Face downloads in the 30 days to 4 November 2026, derivatives included, from `hfmlsoc/hub_weekly_snapshots`. Hugging Face creation dates from the Hub.
+- Embed: `21-openrouter-size/viz.html?controls=0`.
+- Params: `controls=0` hides the view switch row. `banner=1` hides the switch and the footer, as on Days 11, 16 and 18, leaving chart and legend. The chart opens on the ratio view either way.
+- Data: `data/data.json`. `models` holds his 126 rows unchanged, with `model`, `params`, `tokens`, `downloads` and `hf_created`. `meta` holds the constants the page and the tile text need: period, download window, scope, source links, size classes and limits, and his Hub yardstick `hub_top`, which only his standalone scatter drew.
+- Method, his: a model's size class comes from total parameters, cut at 30B, 100B and 300B. Four models have no published count and sit in "Not published". The ratio view plots tokens over downloads against parameters for the 122 models with a count. The dashed trend is a least-squares line in log-log space over the shown models, fitted at render time. With all classes on its slope is 0.7415, so the label reads about 6 times per tenfold size. The scatter view plots tokens against downloads for all 126.
+- Edits against his file:
+  1. d3, `theme.css` and the AI World logo load from `../shared/`. Nothing loads from a CDN or aiworld.eu. His d3 missing warning is gone.
+  2. Rows and constants move to `data/data.json`, loaded with `d3.json`.
+  3. Full-screen grid of Days 14 to 16, with the chart, legend, switch and footer rows. His `applyContainerVisibility` and `SHOW_CONTAINER_*` flags are gone. Source bottom left, logo bottom right.
+  4. House fonts and neutrals from `theme.css`. Ticks, grid, axis titles, point labels and the trend note read the house tokens.
+  5. Size classes recoloured in the AI World palette, small to large. Under 30B orange `#f97316`, 30B to 100B emerald `#10b981`, 100B to 300B violet `#8b5cf6`, 300B and more blue `#2756d3`. Not published takes the house faint grey `#9ca3af`. His were five blues and a grey.
+  6. Legend in the house style with square swatches and the title "Model size". Click, Enter or Space still hides and shows a class.
+  7. View switch in Day 14's style, with the blue pill that slides. Button labels are his.
+  8. House tooltip. A bold name with its class swatch, then size and Hugging Face date on one line split by slashes, then rows for tokens, downloads and tokens per download as full numbers. His tooltip used short numbers and named the periods. The periods are in the axis titles.
+  9. Taps show the tooltip on a phone. A tap elsewhere hides it.
+  10. New param `controls=0`.
+  11. The standalone-scatter yardstick code is removed. The combined chart never drew it.
+  12. Franri's review 2026-12-17. Buttons read "By size" and "Tokens and downloads". Axis titles shortened to "Parameters", "Tokens per download, Oct 2026", "Hugging Face downloads, 30 days to 4 Nov" and "OpenRouter tokens, Oct 2026". The trend note text is removed. The dashed fitted line stays.
+  13. In the ratio view, R1, Kimi K2 Thinking, DeepSeek V3, GLM 4.5 and Qwen3.5 397B A17B are labelled early (`PREFER_LABEL`). Each is dropped when it would overlap, so at 1280 wide R1, Kimi K2 Thinking and GLM 4.5 show.
+- Checked 2026-12-17 at 1280x720 and 390x700, both views, no console errors, no outside requests. 126 dots in the scatter view. Tooltip numbers match `data.json`. Rechecked after edit 12 and 13 with no label overlaps.
